@@ -1130,13 +1130,40 @@
 .note-editor-settings[hidden] {
   display: none;
 }
-.note-editor-location-row .note-editor-location-button {
-  min-width: 112px;
-  max-width: min(320px, 60vw);
-  overflow: hidden;
-  text-overflow: ellipsis;
+.note-editor-settings > .note-editor-location-row {
+  align-items: flex-start;
+}
+.note-editor-location-row > svg,
+.note-editor-location-row > span {
+  margin-top: 8px;
+  flex-shrink: 0;
+}
+.note-editor-location-content {
+  min-width: 0;
+  flex: 1;
+}
+.note-editor-location-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.note-editor-location-controls .note-editor-location-button {
+  min-width: 0;
+  max-width: 320px;
   color: var(--text, #172033);
-  padding-inline: 12px;
+}
+.note-editor-location-display {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.note-editor-location-address {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 .note-editor-location-button > span:last-child {
   overflow: hidden;
@@ -2466,6 +2493,9 @@
 }
 .note-editor-modal-detached .note-editor-settings > div > span {
   white-space: nowrap;
+}
+.note-editor-modal-detached .note-editor-location-content {
+  grid-column: 2;
 }
 .note-editor-modal-detached .note-editor-settings .ant-picker {
   grid-column: 2;

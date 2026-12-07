@@ -16,7 +16,7 @@ interface Props {
     move: (direction: 'previous' | 'next') => Promise<void>;
   };
   record: NoteRecord;
-  location?: NoteLocation;
+  location?: Pick<NoteLocation, 'name' | 'address'> | null;
   onClose: () => void;
   detail?: boolean;
   actions?: ReactNode;

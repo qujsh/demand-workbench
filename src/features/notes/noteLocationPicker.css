@@ -91,8 +91,32 @@
   align-items: flex-start;
   min-width: 0;
   gap: 10px;
+  flex: 1;
   color: var(--text, #172033);
   overflow-wrap: anywhere;
+}
+.note-location-current > div {
+  min-width: 0;
+  flex: 1;
+}
+.note-location-name-field {
+  display: grid;
+  width: fit-content;
+  max-width: 100%;
+}
+.note-location-name-field > span,
+.note-location-name-field > .note-location-name-input {
+  grid-area: 1 / 1;
+  min-width: 0;
+  padding: 7px 11px;
+  font: inherit;
+  line-height: 20px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.note-location-name-field > span {
+  visibility: hidden;
+  border: 1px solid transparent;
 }
 .note-location-current > svg {
   flex-shrink: 0;
@@ -103,6 +127,9 @@
   margin: 4px 0 0;
   font-size: 12px;
   color: var(--muted, #7e899b);
+}
+.note-location-current #note-location-name-error {
+  color: var(--ant-color-error, #ff4d4f);
 }
 .note-location-footer-actions {
   display: flex;

@@ -1,6 +1,6 @@
-import { NotePublishPreview } from './NotePublishPreview';
 import { NoteLocationPicker } from './NoteLocationPicker';
 import type { NoteLocation } from './api/amapSdk';
+import { publicNotePlaceName, withInferredNotePlaceName } from './noteLocationDisplay';
 import { useNoteEditorLayout } from './hooks/useNoteEditorLayout';
 import { useRef, useState, useEffect } from 'react';
 import { App, Alert, Button, DatePicker, Image, Input, Modal, Switch, Spin } from 'antd';
@@ -59,9 +59,29 @@ export function NoteEditor({
         ...fresh.filter((ref) => !values.some((value) => value.recordNo === ref.recordNo)),
       ]);
   }, [incomingReferences, record?.id]);
-  const [location, setLocation] = useState<NoteLocation | null>(record?.location ?? null);
+  const [location, setLocation] = useState<NoteLocation | null>(() => {
+    const saved = record?.location;
+    if (!saved) return null;
+    const resolved = withInferredNotePlaceName(saved);
+    const canDefaultToName = !saved.showDistrict && record.visibility !== 'public';
+    const showPlaceName =
+      resolved !== saved && canDefaultToName ? true : (saved.showPlaceName ?? canDefaultToName);
+    return {
+      ...resolved,
+      showDistrict: undefined,
+      showPlaceName: showPlaceName && !!publicNotePlaceName(resolved),
+    };
+  });
   const [locationOpen, setLocationOpen] = useState(false);
-  const [publishPreview, setPublishPreview] = useState<NoteRecord | null>(null);
+  const publicCity = location?.city.trim() ?? '';
+  const publicPlace = publicNotePlaceName(location);
+  const showPlaceName = !!(location?.showPlaceName && publicPlace);
+  const publicLabel =
+    showPlaceName && publicPlace !== publicCity
+      ? `${publicCity} · ${publicPlace}`
+      : /^[\p{Script=Han}]{1,20}$/u.test(publicCity)
+        ? publicCity
+        : '';
   const [saving, setSaving] = useState(false);
   const creatingId = useRef(crypto.randomUUID());
   const imageNumbers = useRef(
@@ -248,10 +268,15 @@ export function NoteEditor({
         setSaving(false);
       }
     };
-    if (!draft && visibility === 'public' && record?.visibility !== 'public') {
+    if (!draft && visibility === 'public') {
       modal.confirm({
         title: '提交公开审核？',
-        content: '将审核本次记录的文字和图片，通过后自动公开。审核期间及未通过时，仅自己可见。',
+        content: (
+          <>
+            <p>审核通过后自动公开。</p>
+            {publicLabel && <p>公开地点为「{publicLabel}」。</p>}
+          </>
+        ),
         okText: '提交审核',
         cancelText: '取消',
         onOk: async () => {
@@ -322,27 +347,6 @@ export function NoteEditor({
         <span>{visibility === 'public' ? '公开笔记' : '仅自己可见'}</span>
       </div>
       <div className="note-editor-save-actions">
-        <Button
-          disabled={saving || readingImages}
-          onClick={() => {
-            const snapshot = richEditor.current?.getSnapshot();
-            if (!snapshot) return;
-            setPublishPreview({
-              id: record?.id ?? creatingId.current,
-              title,
-              body: snapshot.text,
-              document: snapshot.document,
-              date,
-              location,
-              visibility,
-              images,
-              tags: extractTags(snapshot.text),
-              references,
-            });
-          }}
-        >
-          预览
-        </Button>
         {
           <Button disabled={readingImages || saving} onClick={() => save(true)}>
             保存草稿
@@ -366,16 +370,14 @@ export function NoteEditor({
           value={location}
           onClose={() => setLocationOpen(false)}
           onSelect={(value) => {
-            setLocation(value);
+            const resolved = withInferredNotePlaceName(value);
+            setLocation({
+              ...resolved,
+              showDistrict: undefined,
+              showPlaceName: value.showPlaceName ?? Boolean(publicNotePlaceName(resolved)),
+            });
             setLocationOpen(false);
           }}
-        />
-      )}
-      {publishPreview && (
-        <NotePublishPreview
-          record={publishPreview}
-          location={location ?? undefined}
-          onClose={() => setPublishPreview(null)}
         />
       )}
       <Modal
@@ -730,26 +732,53 @@ export function NoteEditor({
               <div className="note-editor-location-row">
                 <MapPin size={16} aria-hidden="true" />
                 <span>笔记地点</span>
-                <Button
-                  type="default"
-                  icon={!location ? <Plus size={14} aria-hidden="true" /> : undefined}
-                  disabled={saving}
-                  onClick={() => setLocationOpen(true)}
-                  className="note-editor-location-button"
-                  title={location?.address || undefined}
-                >
-                  {location?.name || '添加地点'}
-                </Button>
-                {location && (
-                  <Button
-                    type="text"
-                    size="small"
-                    disabled={saving}
-                    aria-label="移除地点"
-                    icon={<X size={14} />}
-                    onClick={() => setLocation(null)}
-                  />
-                )}
+                <div className="note-editor-location-content">
+                  <div className="note-editor-location-controls">
+                    <Button
+                      icon={!location ? <Plus size={14} aria-hidden="true" /> : undefined}
+                      disabled={saving}
+                      onClick={() => setLocationOpen(true)}
+                      className="note-editor-location-button"
+                      title={location?.address || undefined}
+                    >
+                      {location ? publicPlace || location.city.trim() || '已选地点' : '添加地点'}
+                    </Button>
+                    {location && (
+                      <>
+                        <Button
+                          type="text"
+                          size="small"
+                          disabled={saving}
+                          aria-label="移除地点"
+                          icon={<X size={14} />}
+                          onClick={() => setLocation(null)}
+                        />
+                        <div className="note-editor-location-display">
+                          <Switch
+                            aria-label="显示地点名"
+                            checked={showPlaceName}
+                            disabled={saving || !publicPlace}
+                            onChange={(checked) =>
+                              setLocation({ ...location, showPlaceName: checked })
+                            }
+                          />
+                          <span>
+                            {showPlaceName
+                              ? '显示地点名'
+                              : publicLabel
+                                ? '仅显示城市'
+                                : '不显示地点'}
+                          </span>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                  {location?.address && (
+                    <div className="note-editor-location-address" title={location.address}>
+                      {location.address}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>

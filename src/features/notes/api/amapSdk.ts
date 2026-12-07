@@ -3,6 +3,10 @@ import { requestJson, buildApiUrl } from '../../../shared/api/httpClient';
 import { apiResponseSchema } from '../../../shared/api/apiResponseSchema';
 
 export const noteLocationSchema = z.object({
+  district: z.string().max(100).nullish(),
+  placeName: z.string().max(120).nullish(),
+  showPlaceName: z.boolean().nullish(),
+  showDistrict: z.boolean().nullish(),
   name: z.string().min(1).max(120),
   address: z.string().max(300),
   city: z.string().max(100),
@@ -27,6 +31,7 @@ export interface Poi {
   name: string;
   address?: string | string[];
   cityname?: string;
+  adname?: string;
   location?: LngLat;
 }
 export interface AmapMap {
@@ -46,7 +51,12 @@ interface SearchResult {
 export interface GeocodeResult {
   regeocode?: {
     formattedAddress: string;
-    addressComponent?: { city?: string | string[]; province?: string };
+    addressComponent?: {
+      city?: string | string[];
+      province?: string;
+      district?: string;
+      neighborhood?: string | { name?: string } | [];
+    };
     pois?: Poi[];
   };
 }

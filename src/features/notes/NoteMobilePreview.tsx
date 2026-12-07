@@ -12,7 +12,7 @@ import './noteMobilePreview.css';
 
 interface Props {
   record: NoteRecord;
-  location?: NoteLocation;
+  location?: Pick<NoteLocation, 'name' | 'address'> | null;
   images: string[];
 }
 

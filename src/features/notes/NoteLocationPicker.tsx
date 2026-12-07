@@ -4,6 +4,11 @@ import { Alert, AutoComplete, Button, Empty, Input, Modal, Select, Spin } from '
 import { LocateFixed, MapPin, Search } from 'lucide-react';
 import { getAmapConfig, type NoteLocation } from './api/amapSdk';
 import { useNoteLocationMap } from './hooks/useNoteLocationMap';
+import {
+  publicNotePlaceName,
+  shortNotePlaceName,
+  withInferredNotePlaceName,
+} from './noteLocationDisplay';
 import './noteLocationPicker.css';
 
 interface Props {
@@ -58,6 +63,16 @@ function LocationMap({ value, onSelect, onClose, apiKey }: Props & { apiKey: str
   const [city, setCity] = useState(value?.city ?? '');
   const [keyword, setKeyword] = useState('');
   const { container: containerRef, ...state } = useNoteLocationMap(apiKey, value);
+  const [nameDraft, setNameDraft] = useState<{ location: NoteLocation; text: string }>();
+  const selected = state.selected;
+  const suggestedName = selected ? publicNotePlaceName(withInferredNotePlaceName(selected)) : '';
+  const name = nameDraft?.location === selected ? nameDraft.text : suggestedName;
+  const editedName = name.trim();
+  const invalidName = !!(
+    selected &&
+    editedName &&
+    !shortNotePlaceName(editedName, selected.address)
+  );
   const cities = [
     ...new Set([
       '',
@@ -158,7 +173,9 @@ function LocationMap({ value, onSelect, onClose, apiKey }: Props & { apiKey: str
               ? '正在查找地点…'
               : state.searched
                 ? `搜索结果 · ${state.results.length}`
-                : '选择笔记地点'}
+                : state.nearbyNames.length
+                  ? '选择地点名称'
+                  : '选择笔记地点'}
           </div>
           {state.results.length ? (
             state.results.map((place) => (
@@ -178,6 +195,30 @@ function LocationMap({ value, onSelect, onClose, apiKey }: Props & { apiKey: str
                 </span>
               </button>
             ))
+          ) : state.nearbyNames.length ? (
+            <>
+              <button
+                type="button"
+                className="note-location-result"
+                aria-pressed={!state.selected?.placeName}
+                onClick={() => state.chooseNearbyName(undefined)}
+              >
+                <MapPin size={17} />
+                保留地图选点
+              </button>
+              {state.nearbyNames.map((name) => (
+                <button
+                  type="button"
+                  key={name}
+                  className="note-location-result"
+                  aria-pressed={state.selected?.placeName === name}
+                  onClick={() => state.chooseNearbyName(name)}
+                >
+                  <MapPin size={17} />
+                  {name}
+                </button>
+              ))}
+            </>
           ) : (
             <Empty
               image={Empty.PRESENTED_IMAGE_SIMPLE}
@@ -203,7 +244,32 @@ function LocationMap({ value, onSelect, onClose, apiKey }: Props & { apiKey: str
         <div className="note-location-current" aria-live="polite">
           <MapPin size={20} />
           <div>
-            <strong>{state.selected?.name || '尚未选择地点'}</strong>
+            {selected ? (
+              <>
+                <div className="note-location-name-field">
+                  <span aria-hidden="true">{name || '输入门店或小区名称'}</span>
+                  <Input.TextArea
+                    aria-label="地点名称"
+                    aria-describedby={invalidName ? 'note-location-name-error' : undefined}
+                    placeholder="输入门店或小区名称"
+                    maxLength={120}
+                    autoSize
+                    className="note-location-name-input"
+                    disabled={state.busy}
+                    status={invalidName ? 'error' : undefined}
+                    value={name}
+                    onChange={(event) =>
+                      setNameDraft({ location: selected, text: event.target.value })
+                    }
+                  />
+                </div>
+                {invalidName && (
+                  <p id="note-location-name-error">请输入地点名称，去掉门牌、楼栋或房号。</p>
+                )}
+              </>
+            ) : (
+              <strong>尚未选择地点</strong>
+            )}
             {state.selected?.address && <p>{state.selected.address}</p>}
           </div>
         </div>
@@ -211,9 +277,11 @@ function LocationMap({ value, onSelect, onClose, apiKey }: Props & { apiKey: str
           <Button onClick={onClose}>取消</Button>
           <Button
             type="primary"
-            disabled={!state.selected || state.busy}
+            disabled={!selected || state.busy || invalidName}
             onClick={() => {
-              if (state.selected) onSelect(state.selected);
+              if (!selected || invalidName) return;
+              const changed = editedName && editedName !== suggestedName;
+              onSelect(changed ? { ...selected, placeName: editedName } : selected);
             }}
           >
             确认地点

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { shortNotePlaceName } from '../noteLocationDisplay';
 import { loadAmap, type AmapSdk, type AmapMap, type NoteLocation, type Poi } from '../api/amapSdk';
 
 function fromPoi(poi: Poi, city: string): NoteLocation | null {
@@ -7,6 +8,7 @@ function fromPoi(poi: Poi, city: string): NoteLocation | null {
     name: poi.name,
     address: typeof poi.address === 'string' ? poi.address : '',
     city: poi.cityname || city,
+    district: typeof poi.adname === 'string' ? poi.adname : undefined,
     poiId: poi.id || '',
     longitude: poi.location.getLng(),
     latitude: poi.location.getLat(),
@@ -21,6 +23,7 @@ export function useNoteLocationMap(key: string, initial: NoteLocation | null) {
   const sequence = useRef(0);
   const tipSequence = useRef(0);
   const [selected, setSelected] = useState(initial);
+  const [nearbyNames, setNearbyNames] = useState<string[]>([]);
   const [results, setResults] = useState<NoteLocation[]>([]);
   const [tips, setTips] = useState<{ value: string }[]>([]);
   const [ready, setReady] = useState(false);
@@ -39,6 +42,9 @@ export function useNoteLocationMap(key: string, initial: NoteLocation | null) {
   }
   function resolvePoint(position: [number, number], token: number) {
     if (!sdk.current) return;
+    setNearbyNames([]);
+    setResults([]);
+    setSearched(false);
     new sdk.current.Geocoder({ extensions: 'all', radius: 100 }).getAddress(
       position,
       (status, result) => {
@@ -50,10 +56,26 @@ export function useNoteLocationMap(key: string, initial: NoteLocation | null) {
           return;
         }
         const city = address.addressComponent?.city;
+        const neighborhood = address.addressComponent?.neighborhood;
+        const community =
+          typeof neighborhood === 'string'
+            ? neighborhood
+            : !Array.isArray(neighborhood)
+              ? neighborhood?.name
+              : undefined;
+        const names = [community, ...(address.pois ?? []).map((poi) => poi.name)];
+        setNearbyNames([
+          ...new Set(
+            names
+              .map((name) => shortNotePlaceName(name ?? '', address.formattedAddress))
+              .filter(Boolean),
+          ),
+        ]);
         place({
           name: address.formattedAddress,
           address: address.formattedAddress,
           city: (typeof city === 'string' ? city : '') || address.addressComponent?.province || '',
+          district: address.addressComponent?.district,
           poiId: '',
           longitude: position[0],
           latitude: position[1],
@@ -107,6 +129,7 @@ export function useNoteLocationMap(key: string, initial: NoteLocation | null) {
     if (!sdk.current || !keyword.trim()) return;
     setBusy(true);
     setError('');
+    setNearbyNames([]);
     setSearched(true);
     setResults([]);
     new sdk.current.PlaceSearch({
@@ -190,6 +213,7 @@ export function useNoteLocationMap(key: string, initial: NoteLocation | null) {
     container,
     selected,
     results,
+    nearbyNames,
     tips,
     ready,
     busy,
@@ -202,7 +226,11 @@ export function useNoteLocationMap(key: string, initial: NoteLocation | null) {
       sequence.current++;
       setBusy(false);
       setError('');
+      setNearbyNames([]);
       place(value);
+    },
+    chooseNearbyName: (name: string | undefined) => {
+      setSelected((value) => value && { ...value, placeName: name });
     },
     retry: () => {
       setError('');
