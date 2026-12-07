@@ -10,7 +10,7 @@ export default function ApiKeysPage() {
       <header className="topbar">
         <span>系统配置</span>
         <span>/</span>
-        <strong>API 密钥与 MCP</strong>
+        <strong>AI 工具连接</strong>
       </header>
       <div className="api-keys-content">
         <>

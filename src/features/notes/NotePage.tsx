@@ -77,7 +77,7 @@ export default function NotePage() {
       { replace: true },
     );
   }
-  const [tag, setTag] = useState('');
+  const [tag, setTag] = useState(() => searchParams.get('tag') ?? '');
   const [visibility, setVisibility] = useState('all');
   const [tagManager, setTagManager] = useState(false);
   const [emptyingTrash, setEmptyingTrash] = useState(false);
