@@ -19,7 +19,7 @@ it('服务端诊断立即清除输入且不回显密钥', async () => {
   );
   vi.stubGlobal('fetch', fetch);
   render(<McpConnectionGuide />);
-  fireEvent.click(screen.getByText('连接 MCP 与诊断'));
+  fireEvent.click(screen.getByText('连接诊断'));
   const input = screen.getByLabelText('待诊断密钥') as HTMLInputElement;
   fireEvent.change(input, { target: { value: token } });
   fireEvent.click(screen.getByRole('button', { name: '验证密钥' }));

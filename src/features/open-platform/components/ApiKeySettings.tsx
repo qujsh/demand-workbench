@@ -11,11 +11,13 @@ import {
   Select,
   Space,
   Table,
+  Tabs,
   Tag,
   Typography,
   Tooltip,
 } from 'antd';
 import { McpConnectionGuide } from './McpConnectionGuide';
+import { ArchiveSkillGuide } from './ArchiveSkillGuide';
 import { useApiKeys } from '../hooks/useApiKeys';
 import type { ApiKey, CreateKey } from '../api/apiKeyApi';
 import './apiKeys.css';
@@ -24,6 +26,7 @@ const scopeNames = {
   'notes:read': '读取笔记',
   'notes:create': '创建笔记',
   'notes:update': '更新笔记',
+  'notes:upload': '上传笔记图片',
 };
 const status = (key: ApiKey) =>
   key.revokedAt
@@ -54,6 +57,20 @@ export function ApiKeySettings({ permissions }: { permissions?: string[] }) {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [form] = Form.useForm<CreateKey>();
+  const scopeOptions = Object.entries(scopeNames).map(([value, label]) => ({
+    value,
+    label,
+    disabled:
+      permissions !== undefined &&
+      (value === 'notes:create'
+        ? !permissions.includes('notes.create')
+        : value === 'notes:update'
+          ? !permissions.includes('notes.edit')
+          : value === 'notes:upload'
+            ? !permissions.includes('files.upload') ||
+              !permissions.some((permission) => ['notes.create', 'notes.edit'].includes(permission))
+            : false),
+  }));
   const close = () => {
     if (creating) return;
     setOpen(false);
@@ -77,119 +94,150 @@ export function ApiKeySettings({ permissions }: { permissions?: string[] }) {
   return (
     <section className="settings-section api-key-settings">
       <div className="api-key-heading">
-        <h2>API 密钥与 MCP</h2>
+        <h2>AI 工具连接</h2>
       </div>
-      <div className="api-key-intro">
-        <p>
-          列表展示你的 API
-          密钥。完整密钥仅在创建时显示，请妥善保存，不要笔记给他人或暴露在浏览器等客户端代码中。
+      <p className="api-key-intro">管理 API 密钥，并配置 AI 工具所需的 MCP 与 Skill。</p>
+      <section className="api-key-management" aria-labelledby="api-key-management-title">
+        <div className="api-key-toolbar">
+          <h3 id="api-key-management-title">密钥管理</h3>
+          <Space wrap>
+            {(permissions === undefined || permissions.includes('call-audits.view')) && (
+              <Button href="/#/system/call-audits">查看调用记录</Button>
+            )}
+            <Button
+              type="primary"
+              disabled={permissions !== undefined && !permissions.includes('notes.use')}
+              onClick={() => setOpen(true)}
+            >
+              创建 API 密钥
+            </Button>
+          </Space>
+        </div>
+        <p className="api-key-list-note">
+          完整密钥仅在创建时显示，请妥善保存。最多可拥有 20 把有效密钥。
         </p>
-        <p>密钥权限与账号当前权限共同决定可用能力。单个账号最多可拥有 20 把有效密钥。</p>
-      </div>
-      <div className="api-key-toolbar">
-        {(permissions === undefined || permissions.includes('call-audits.view')) && (
-          <Button href="/#/system/call-audits">查看调用记录</Button>
+        {query.isError && (
+          <Alert
+            type="error"
+            showIcon
+            title={query.error.message}
+            action={<Button onClick={() => void query.refetch()}>重试</Button>}
+          />
         )}
-        <Button
-          type="primary"
-          disabled={permissions !== undefined && !permissions.includes('notes.use')}
-          onClick={() => setOpen(true)}
-        >
-          创建 API 密钥
-        </Button>
-      </div>
-      {query.isError && (
-        <Alert
-          type="error"
-          showIcon
-          title={query.error.message}
-          action={<Button onClick={() => void query.refetch()}>重试</Button>}
-        />
-      )}
-      <Table<ApiKey>
-        className="api-key-table"
-        rowKey="keyNo"
-        size="small"
-        loading={query.isPending}
-        dataSource={query.data ?? []}
-        pagination={{ pageSize: 5, hideOnSinglePage: true }}
-        scroll={{ x: 960 }}
-        locale={{ emptyText: '还没有 API 密钥' }}
-        columns={[
-          {
-            title: '名称',
-            key: 'name',
-            width: 180,
-            render: (_, key) => (
-              <div className="api-key-row-name">
-                <span title={key.name}>{key.name}</span>
-                {status(key) !== '有效' && <Tag>{status(key)}</Tag>}
-              </div>
-            ),
-          },
-          {
-            title: '密钥编号',
-            key: 'tracking',
-            width: 220,
-            render: (_, key) => (
-              <Typography.Text
-                className="api-key-tracking"
-                copyable={{ text: key.keyNo }}
-                title={key.keyNo}
-              >
-                {key.keyNo.slice(0, 12)}…{key.keyNo.slice(-10)}
-              </Typography.Text>
-            ),
-          },
-          {
-            title: '密钥（脱敏）',
-            key: 'key',
-            width: 230,
-            render: (_, key) => <span className="api-key-prefix">{key.prefix}••••••••</span>,
-          },
-          {
-            title: '创建日期',
-            key: 'created',
-            width: 120,
-            render: (_, key) => new Date(key.createdAt).toLocaleDateString('sv-SE'),
-          },
-          {
-            title: '最近使用日期',
-            key: 'used',
-            width: 130,
-            render: (_, key) =>
-              key.lastUsedAt ? new Date(key.lastUsedAt).toLocaleDateString('sv-SE') : '尚未使用',
-          },
-          {
-            title: '',
-            key: 'action',
-            width: 100,
-            render: (_, key) => (
-              <Space size={4}>
-                <Tooltip title="查看详情">
+        <Table<ApiKey>
+          className="api-key-table"
+          rowKey="keyNo"
+          size="small"
+          loading={query.isPending}
+          dataSource={query.data ?? []}
+          pagination={{ pageSize: 5, hideOnSinglePage: true }}
+          scroll={{ x: 960 }}
+          locale={{ emptyText: '还没有 API 密钥' }}
+          columns={[
+            {
+              title: '名称',
+              key: 'name',
+              width: 180,
+              render: (_, key) => (
+                <div className="api-key-row-name">
+                  <span title={key.name}>{key.name}</span>
+                  {status(key) !== '有效' && <Tag>{status(key)}</Tag>}
+                </div>
+              ),
+            },
+            {
+              title: '密钥编号',
+              key: 'tracking',
+              width: 220,
+              render: (_, key) => (
+                <Typography.Text
+                  className="api-key-tracking"
+                  copyable={{ text: key.keyNo }}
+                  title={key.keyNo}
+                >
+                  {key.keyNo.slice(0, 12)}…{key.keyNo.slice(-10)}
+                </Typography.Text>
+              ),
+            },
+            {
+              title: '密钥（脱敏）',
+              key: 'key',
+              width: 230,
+              render: (_, key) => <span className="api-key-prefix">{key.prefix}••••••••</span>,
+            },
+            {
+              title: '创建日期',
+              key: 'created',
+              width: 120,
+              render: (_, key) => new Date(key.createdAt).toLocaleDateString('sv-SE'),
+            },
+            {
+              title: '最近使用日期',
+              key: 'used',
+              width: 130,
+              render: (_, key) =>
+                key.lastUsedAt ? new Date(key.lastUsedAt).toLocaleDateString('sv-SE') : '尚未使用',
+            },
+            {
+              title: '',
+              key: 'action',
+              width: 100,
+              render: (_, key) => (
+                <Space size={4}>
+                  <Tooltip title="查看详情">
+                    <Button
+                      type="text"
+                      aria-label="详情"
+                      icon={<FileText size={16} />}
+                      onClick={() => setDetailNo(key.keyNo)}
+                    />
+                  </Tooltip>
                   <Button
+                    danger
                     type="text"
-                    aria-label="详情"
-                    icon={<FileText size={16} />}
-                    onClick={() => setDetailNo(key.keyNo)}
+                    title="删除密钥"
+                    aria-label="删除"
+                    icon={<Trash2 size={16} />}
+                    onClick={() => {
+                      remove.reset();
+                      setDeleteNo(key.keyNo);
+                    }}
                   />
-                </Tooltip>
-                <Button
-                  danger
-                  type="text"
-                  title="删除密钥"
-                  aria-label="删除"
-                  icon={<Trash2 size={16} />}
-                  onClick={() => {
-                    remove.reset();
-                    setDeleteNo(key.keyNo);
-                  }}
-                />
-              </Space>
-            ),
-          },
-        ]}
-      />
+                </Space>
+              ),
+            },
+          ]}
+        />
+      </section>
+      <section className="api-key-resources" aria-labelledby="api-key-resources-title">
+        <h3 id="api-key-resources-title">MCP 与 Skill</h3>
+        <Tabs
+          destroyOnHidden
+          defaultActiveKey="codex"
+          items={[
+            {
+              key: 'codex',
+              label: 'Codex',
+              children: (
+                <>
+                  <McpConnectionGuide />
+                  <ArchiveSkillGuide />
+                </>
+              ),
+            },
+            {
+              key: 'claude',
+              label: 'Claude',
+              children: <p className="api-key-list-note">Claude 暂未适配。</p>,
+            },
+            {
+              key: 'cursor',
+              label: 'Cursor',
+              children: <p className="api-key-list-note">Cursor 暂未适配。</p>,
+            },
+          ]}
+        />
+      </section>
       <Modal
         title="删除 API 密钥"
         open={!!deleteTarget}
@@ -262,7 +310,6 @@ export function ApiKeySettings({ permissions }: { permissions?: string[] }) {
         )}
         <p className="api-key-detail-note">完整密钥仅在创建时展示，无法从详情中恢复。</p>
       </Modal>
-      <McpConnectionGuide />
       <Modal
         title={secret ? '保存你的 API 密钥' : '创建 API 密钥'}
         open={open}
@@ -295,7 +342,12 @@ export function ApiKeySettings({ permissions }: { permissions?: string[] }) {
             form={form}
             layout="vertical"
             onFinish={(values) => void submit(values)}
-            initialValues={{ scopes: ['notes:read'], validDays: 90 }}
+            initialValues={{
+              scopes: scopeOptions
+                .filter((option) => !option.disabled)
+                .map((option) => option.value),
+              validDays: 90,
+            }}
           >
             <Form.Item
               name="name"
@@ -309,19 +361,7 @@ export function ApiKeySettings({ permissions }: { permissions?: string[] }) {
               label="权限范围"
               rules={[{ required: true, type: 'array', min: 1, message: '至少选择一项权限' }]}
             >
-              <Checkbox.Group
-                options={Object.entries(scopeNames).map(([value, label]) => ({
-                  value,
-                  label,
-                  disabled:
-                    permissions !== undefined &&
-                    (value === 'notes:create'
-                      ? !permissions.includes('notes.create')
-                      : value === 'notes:update'
-                        ? !permissions.includes('notes.edit')
-                        : false),
-                }))}
-              />
+              <Checkbox.Group options={scopeOptions} />
             </Form.Item>
             <Form.Item name="validDays" label="有效期">
               <Select
