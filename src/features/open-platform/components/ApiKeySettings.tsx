@@ -102,7 +102,7 @@ export function ApiKeySettings({ permissions }: { permissions?: string[] }) {
           <h3 id="api-key-management-title">密钥管理</h3>
           <Space wrap>
             {(permissions === undefined || permissions.includes('call-audits.view')) && (
-              <Button href="/system/call-audits">查看调用记录</Button>
+              <Button href="/#/system/call-audits">查看调用记录</Button>
             )}
             <Button
               type="primary"
