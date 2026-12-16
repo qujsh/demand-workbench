@@ -208,8 +208,21 @@ export default function NotePage() {
     setBrowseDate(date);
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
-  const counts = (name: string) =>
-    data.tags.data?.tags.find((item) => item.name === name)?.recordCount ?? 0;
+  const tagPaths = data.tags.data?.paths ?? [];
+  const managementPaths = isArchive
+    ? (data.tags.data?.archivedPaths ?? [])
+    : (data.tags.data?.activePaths ??
+      (tagPaths.length ? tagPaths : (data.tags.data?.tags ?? [])));
+  const managementCounts = new Map(
+    managementPaths.map(({ name, recordCount }) => [
+      name.normalize('NFC').toLowerCase(),
+      recordCount,
+    ]),
+  );
+  const managementTags = tags.filter((name) =>
+    managementCounts.has(name.normalize('NFC').toLowerCase()),
+  );
+  const counts = (name: string) => managementCounts.get(name.normalize('NFC').toLowerCase()) ?? 0;
   const archiveRoots = data.tags.data?.archiveRoots ?? [];
   function coveringArchive(path: string, excluded?: string) {
     const normalized = path.normalize('NFC').toLowerCase();
@@ -226,25 +239,29 @@ export default function NotePage() {
     tagsLocked ||
     data.archiveTag.isPending ||
     data.unarchiveNote.isPending;
-  function confirmTagArchive(path: string, archived: boolean) {
+  async function updateTagArchive(path: string, archived: boolean) {
+    await data.archiveTag.mutateAsync({ tagPath: path, archived });
+    if (archived) {
+      if (tag.normalize('NFC').toLowerCase() === path.normalize('NFC').toLowerCase()) {
+        setTag('');
+      }
+      void message.success('标签已归档');
+      return;
+    }
+    selectView('归档', coveringArchive(tag, path) ? tag : '');
+    resetSearch();
+    setMobileTags(false);
+    void message.success('已取消归档');
+  }
+  function confirmTagUnarchive(path: string) {
     modal.confirm({
-      title: archived ? '归档标签？' : '恢复整个标签分支？',
-      content: archived
-        ? `「${path}」及其子标签会移入归档，相关笔记会从普通列表隐藏。`
-        : `解除「${path}」的归档，恢复不再命中其他归档标签的笔记。`,
-      okText: archived ? '确认归档' : '恢复整个分支',
+      title: '恢复整个标签分支？',
+      content: `解除「${path}」的归档，恢复不再命中其他归档标签的笔记。`,
+      okText: '取消归档',
       cancelText: '返回',
       onOk: async () => {
         try {
-          await data.archiveTag.mutateAsync({ tagPath: path, archived });
-          const remaining = coveringArchive(path, path);
-          selectView(
-            archived || remaining ? '归档' : '全部笔记',
-            archived || remaining ? path : '',
-          );
-          resetSearch();
-          setMobileTags(false);
-          void message.success(archived ? '标签已归档' : '已取消归档');
+          await updateTagArchive(path, false);
         } catch (error) {
           reportError(error);
           throw error;
@@ -298,7 +315,9 @@ export default function NotePage() {
       onScopeChange={(archived) => {
         if (archived !== isArchive) setFilter(archived ? '归档' : '全部笔记');
       }}
-      onArchive={(path) => confirmTagArchive(path, true)}
+      onArchive={(path) => {
+        void updateTagArchive(path, true).catch(reportError);
+      }}
       archiveDisabled={archiveDisabled}
       onSelect={onSelect}
     />
@@ -545,9 +564,9 @@ export default function NotePage() {
                     <Button
                       size="small"
                       disabled={archiveDisabled}
-                      onClick={() => confirmTagArchive(selectedArchiveRoot, false)}
+                      onClick={() => confirmTagUnarchive(selectedArchiveRoot)}
                     >
-                      恢复整个标签分支
+                      取消归档
                     </Button>
                   )}
                   <Button type="link" size="small" onClick={clearFilters}>
@@ -678,18 +697,20 @@ export default function NotePage() {
                               </>
                             ) : (
                               <>
-                                <Button
-                                  type="text"
-                                  size="small"
-                                  disabled={!access.can('notes.edit')}
-                                  icon={<PencilLine size={14} />}
-                                  onClick={() => {
-                                    void openRecord(record, true);
-                                  }}
-                                >
-                                  编辑记录
-                                </Button>
-                                {!record.draft && (
+                                {!isArchive && (
+                                  <Button
+                                    type="text"
+                                    size="small"
+                                    disabled={!access.can('notes.edit')}
+                                    icon={<PencilLine size={14} />}
+                                    onClick={() => {
+                                      void openRecord(record, true);
+                                    }}
+                                  >
+                                    编辑记录
+                                  </Button>
+                                )}
+                                {!isArchive && !record.draft && (
                                   <Button
                                     type="text"
                                     size="small"
@@ -937,7 +958,7 @@ export default function NotePage() {
       <Drawer
         title="管理标签"
         open={tagManager}
-        width={400}
+        size={400}
         onClose={() => {
           if (!data.tagWrite.isPending) {
             setTagManager(false);
@@ -992,7 +1013,7 @@ export default function NotePage() {
                     setMergingTags(true);
                     setMergeSelection([]);
                   }}
-                  tags={tags}
+                  tags={managementTags}
                   count={counts}
                   onLocate={(name) => setLocateTag({ name })}
                   onAdd={async (name) => {
@@ -1015,17 +1036,25 @@ export default function NotePage() {
                 }
                 locateTag={locateTag}
                 addedTag={addedTag}
-                tags={tags}
+                tags={managementTags}
                 count={counts}
                 onOrder={(names) => {
-                  if (!data.tagWrite.isPending)
-                    void writeTag({ kind: 'order', names }).catch(() => undefined);
+                  if (data.tagWrite.isPending) return;
+                  const reorderedNames = names.values();
+                  const visibleNames = new Set(managementTags);
+                  const completeOrder = tags.map((name) =>
+                    visibleNames.has(name) ? (reorderedNames.next().value ?? name) : name,
+                  );
+                  void writeTag({ kind: 'order', names: completeOrder }).catch(() => undefined);
                 }}
                 onDelete={(name) => {
                   const current = data.tags.data?.tags.find((item) => item.name === name);
                   if (current) setDeletingTag({ name, tagNo: current.tagNo });
                 }}
               />
+              {!managementTags.length && data.tags.isSuccess && (
+                <p className="note-tag-empty-hint">{isArchive ? '暂无归档标签' : '暂无标签'}</p>
+              )}
             </div>
           </>
         )}

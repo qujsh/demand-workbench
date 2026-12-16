@@ -3,7 +3,7 @@ import { Avatar, Button } from 'antd';
 import { ChevronLeft, ChevronRight, MapPin } from 'lucide-react';
 import dayjs from 'dayjs';
 import { useAuth } from '../auth/authContext';
-import { avatarUrl } from '../auth';
+import { avatarInitials, avatarUrl } from '../auth';
 import { useNoteGalleryDrag } from './hooks/useNoteGalleryDrag';
 import type { NoteRecord } from './noteModels';
 import type { ReactNode } from 'react';
@@ -140,7 +140,7 @@ export function NotePreview({
             src={avatarUrl(user.avatarMediaNo)}
             style={{ background: '#f7e8dc', color: '#8a4b2d' }}
           >
-            {user.nickname.slice(0, 1)}
+            {avatarInitials(user.nickname)}
           </Avatar>
           <div>
             <strong>{user.nickname}</strong>

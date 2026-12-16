@@ -65,7 +65,7 @@ export function NoteTagTree({
               <div
                 className={`note-tag-branch-row${selected.normalize('NFC').toLowerCase() === node.name.normalize('NFC').toLowerCase() ? ' is-selected' : ''}`}
               >
-                <Tooltip title={`#${node.name}`} mouseEnterDelay={0}>
+                <Tooltip title={`#${node.name}`} mouseEnterDelay={0.6}>
                   <button
                     className="note-tag-branch-label"
                     aria-pressed={selected === node.name}
@@ -97,11 +97,8 @@ export function NoteTagTree({
                     }
                     icon={<ChevronDown size={16} className={expanded ? '' : 'is-collapsed'} />}
                   />
-                ) : (
-                  <span className="note-tag-chevron-space" />
-                )}
-                {!archived && onArchive && (
-                  <Tooltip title="归档">
+                ) : !archived && onArchive ? (
+                  <Tooltip title="归档" mouseEnterDelay={0.6}>
                     <Button
                       type="text"
                       size="small"
@@ -112,6 +109,8 @@ export function NoteTagTree({
                       onClick={() => onArchive(node.name)}
                     />
                   </Tooltip>
+                ) : (
+                  <span className="note-tag-chevron-space" />
                 )}
               </div>
               {!!node.children.length && expanded && (
@@ -146,7 +145,7 @@ export function NoteTagTree({
             </Button>
           </div>
         ) : (
-          <span>全部标签 · {paths.length}</span>
+          <span>{archived ? '归档标签' : '全部标签'} · {paths.length}</span>
         )}
         {!!branchNames.length && (
           <Button
