@@ -85,6 +85,7 @@ export function useNotes(filters: api.NoteFilters) {
     queryFn: ({ signal }) => api.getPeriods(periodFilters, signal),
   });
   const archiveTag = useMutation({ mutationFn: api.setTagArchived, onSettled: invalidate });
+  const unarchiveNote = useMutation({ mutationFn: api.unarchiveNote, onSettled: invalidate });
   const save = useMutation({
     mutationFn: api.saveNote,
     onSuccess: invalidate,
@@ -160,6 +161,7 @@ export function useNotes(filters: api.NoteFilters) {
     emptyTrash,
     tagWrite,
     archiveTag,
+    unarchiveNote,
     mergeTask,
     retryMerge,
     reviews,

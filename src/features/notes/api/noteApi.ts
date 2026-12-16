@@ -182,6 +182,9 @@ export function getTags(signal?: AbortSignal) {
 export function setTagArchived(input: { tagPath: string; archived: boolean }) {
   return post('tags/archive', z.object({ archived: z.boolean() }), input);
 }
+export function unarchiveNote(recordNo: string) {
+  return post(`records/unarchive?${query({ recordNo })}`, z.object({ recordNo: z.string() }), {});
+}
 export function getPeriods(
   filters: Pick<NoteFilters, 'status' | 'archiveScope' | 'tagPath'>,
   signal?: AbortSignal,

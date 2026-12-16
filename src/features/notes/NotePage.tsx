@@ -221,14 +221,18 @@ export default function NotePage() {
       .sort((a, b) => b.length - a.length)[0];
   }
   const selectedArchiveRoot = isArchive ? coveringArchive(tag) : undefined;
-  const archiveDisabled = !access.can('notes.edit') || tagsLocked || data.archiveTag.isPending;
+  const archiveDisabled =
+    !access.can('notes.edit') ||
+    tagsLocked ||
+    data.archiveTag.isPending ||
+    data.unarchiveNote.isPending;
   function confirmTagArchive(path: string, archived: boolean) {
     modal.confirm({
-      title: archived ? '归档标签？' : '取消归档？',
+      title: archived ? '归档标签？' : '恢复整个标签分支？',
       content: archived
         ? `「${path}」及其子标签会移入归档，相关笔记会从普通列表隐藏。`
         : `解除「${path}」的归档，恢复不再命中其他归档标签的笔记。`,
-      okText: archived ? '确认归档' : '取消归档',
+      okText: archived ? '确认归档' : '恢复整个分支',
       cancelText: '返回',
       onOk: async () => {
         try {
@@ -248,12 +252,35 @@ export default function NotePage() {
       },
     });
   }
+  function confirmNoteUnarchive(record: NoteRecord) {
+    modal.confirm({
+      title: '取消这条笔记的归档？',
+      content: '这条笔记将带着原标签回到「全部笔记」。',
+      okText: '取消归档',
+      cancelText: '返回',
+      onOk: async () => {
+        try {
+          await data.unarchiveNote.mutateAsync(record.id);
+          void message.success('笔记已取消归档');
+        } catch (error) {
+          reportError(error);
+          throw error;
+        }
+      },
+    });
+  }
   function selectTag(path: string) {
     setPeriod('');
     setAnchorDate('');
     if (isArchive) {
       selectView(coveringArchive(path) ? '归档' : '全部笔记', path);
-    } else if (filter === '全部笔记' && coveringArchive(path)) {
+    } else if (
+      filter === '全部笔记' &&
+      coveringArchive(path) &&
+      !data.tags.data?.activePaths?.some(
+        ({ name }) => name.normalize('NFC').toLowerCase() === path.normalize('NFC').toLowerCase(),
+      )
+    ) {
       selectView('归档', path);
     } else {
       setTag(path);
@@ -520,7 +547,7 @@ export default function NotePage() {
                       disabled={archiveDisabled}
                       onClick={() => confirmTagArchive(selectedArchiveRoot, false)}
                     >
-                      取消归档
+                      恢复整个标签分支
                     </Button>
                   )}
                   <Button type="link" size="small" onClick={clearFilters}>
@@ -672,6 +699,16 @@ export default function NotePage() {
                                     }}
                                   >
                                     加入浮窗
+                                  </Button>
+                                )}
+                                {isArchive && (
+                                  <Button
+                                    type="text"
+                                    size="small"
+                                    disabled={archiveDisabled}
+                                    onClick={() => confirmNoteUnarchive(record)}
+                                  >
+                                    取消归档
                                   </Button>
                                 )}
                                 <Button
