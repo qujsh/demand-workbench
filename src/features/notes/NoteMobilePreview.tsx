@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Avatar, ConfigProvider, Segmented } from 'antd';
 import { BatteryFull, ChevronLeft, Heart, Signal, Star, Wifi } from 'lucide-react';
 import dayjs from 'dayjs';
-import { avatarUrl } from '../auth';
+import { avatarInitials, avatarUrl } from '../auth';
 import { useAuth } from '../auth/authContext';
 import { NotePreview } from './NotePreview';
 import { NoteCoverPreview } from './NoteCoverPreview';
@@ -99,7 +99,7 @@ export function NoteMobilePreview({ record, images, location }: Props) {
                 src={avatarUrl(user.avatarMediaNo)}
                 style={{ background: '#f7e8dc', color: '#8a4b2d' }}
               >
-                {user.nickname.slice(0, 1)}
+                {avatarInitials(user.nickname)}
               </Avatar>
               <span>{user.nickname}</span>
             </>

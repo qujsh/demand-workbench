@@ -2843,6 +2843,15 @@
   color: #8b98ae;
   font-size: 12px;
 }
+.note-tag-scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.note-tag-scope .ant-btn[aria-pressed='true'] {
+  color: var(--blue);
+  font-weight: 600;
+}
 .note-tag-branches,
 .note-tag-children {
   list-style: none;
@@ -2906,6 +2915,22 @@
   width: 22px;
   min-width: 22px;
   color: #a0a7af;
+}
+.note-tag-branch-row .note-tag-archive-button {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  color: var(--muted);
+  opacity: 0;
+  pointer-events: none;
+}
+.note-tag-branch-row:hover .note-tag-archive-button,
+.note-tag-branch-row .note-tag-archive-button:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.note-tag-branch-row .note-tag-archive-button:hover:not(:disabled) {
+  color: var(--blue);
 }
 .note-tag-branch-row .is-collapsed {
   transform: rotate(-90deg);

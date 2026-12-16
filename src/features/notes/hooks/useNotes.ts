@@ -54,15 +54,18 @@ export function useNotes(filters: api.NoteFilters) {
     queryKey: ['notes', 'tags'],
     queryFn: ({ signal }) => api.getTags(signal),
   });
-  const selectedTag = tags.data?.tags.find((tag) => tag.name === filters.tagNo);
+  const selectedTag =
+    filters.archiveScope !== 'archived'
+      ? tags.data?.tags.find((tag) => tag.name === filters.tagPath)
+      : undefined;
   const resolvedFilters = {
     ...filters,
-    tagNo: selectedTag?.tagNo ?? '',
-    tagPath: filters.tagNo && !selectedTag ? filters.tagNo : '',
+    tagNo: selectedTag?.tagNo ?? filters.tagNo,
+    tagPath: selectedTag ? '' : filters.tagPath,
   };
   const records = useInfiniteQuery({
     queryKey: ['notes', 'records', resolvedFilters],
-    enabled: !filters.tagNo || tags.isSuccess,
+    enabled: filters.archiveScope === 'archived' || !filters.tagPath || tags.isSuccess,
     maxPages: 5,
     initialPageParam: { cursor: '', direction: 'older' },
     queryFn: ({ pageParam, signal }) =>
@@ -72,10 +75,17 @@ export function useNotes(filters: api.NoteFilters) {
     getPreviousPageParam: (first) =>
       first.previousCursor ? { cursor: first.previousCursor, direction: 'newer' } : undefined,
   });
+  const periodFilters = {
+    status: filters.status,
+    archiveScope: filters.archiveScope,
+    tagPath: filters.archiveScope ? filters.tagPath : undefined,
+  };
   const periods = useQuery({
-    queryKey: ['notes', 'periods', filters.status],
-    queryFn: ({ signal }) => api.getPeriods(filters.status, signal),
+    queryKey: ['notes', 'periods', periodFilters],
+    queryFn: ({ signal }) => api.getPeriods(periodFilters, signal),
   });
+  const archiveTag = useMutation({ mutationFn: api.setTagArchived, onSettled: invalidate });
+  const unarchiveNote = useMutation({ mutationFn: api.unarchiveNote, onSettled: invalidate });
   const save = useMutation({
     mutationFn: api.saveNote,
     onSuccess: invalidate,
@@ -150,6 +160,8 @@ export function useNotes(filters: api.NoteFilters) {
     purge,
     emptyTrash,
     tagWrite,
+    archiveTag,
+    unarchiveNote,
     mergeTask,
     retryMerge,
     reviews,

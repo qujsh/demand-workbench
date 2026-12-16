@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Avatar, Button, Form, Input, Space, Upload } from 'antd';
 import { currentUserKey, saveProfile, type CurrentUser, type ProfileDraft } from '../api/authApi';
 import { avatarUrl, uploadAvatar } from '../api/avatarApi';
+import { avatarInitials } from '../avatarInitials';
 
 export default function ProfileEditor({ user }: { user: CurrentUser }) {
   const [form] = Form.useForm<ProfileDraft>();
@@ -47,7 +48,7 @@ export default function ProfileEditor({ user }: { user: CurrentUser }) {
         <Form.Item label="头像" extra="支持JPEG、PNG、WebP，最大5MB。上传后需保存资料。">
           <Space wrap size="middle">
             <Avatar size={64} src={avatarUrl(draftAvatar)}>
-              {(user.nickname || '成员').slice(0, 1)}
+              {avatarInitials(user.nickname)}
             </Avatar>
             <Upload
               accept="image/jpeg,image/png,image/webp"

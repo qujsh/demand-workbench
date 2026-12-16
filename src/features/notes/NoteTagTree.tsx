@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button, Tooltip } from 'antd';
-import { ChevronDown, Hash } from 'lucide-react';
+import { Archive, ChevronDown, Hash } from 'lucide-react';
 
 interface TagPath {
   name: string;
@@ -13,19 +13,33 @@ interface Props {
   paths: TagPath[];
   selected: string;
   onSelect: (path: string) => void;
+  archived?: boolean;
+  onScopeChange?: (archived: boolean) => void;
+  onArchive?: (path: string) => void;
+  archiveDisabled?: boolean;
 }
 
 /** 路径仅用于组织展示；原始标签及笔记归属由服务端维护。 */
-export function NoteTagTree({ paths, selected, onSelect }: Props) {
+export function NoteTagTree({
+  paths,
+  selected,
+  onSelect,
+  archived,
+  onScopeChange,
+  onArchive,
+  archiveDisabled,
+}: Props) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const roots: TagNode[] = [];
   const nodes = new Map<string, TagNode>();
+  const pathKeys = new Set(paths.map(({ name }) => name.normalize('NFC').toLowerCase()));
   for (const path of paths) {
     let full = '';
     let siblings = roots;
     for (const part of path.name.split('/')) {
       full = full ? `${full}/${part}` : part;
-      const key = full.normalize('NFC').toLocaleLowerCase();
+      const key = full.normalize('NFC').toLowerCase();
+      if (archived && !pathKeys.has(key)) continue;
       let node = nodes.get(key);
       if (!node) {
         node = { name: full, recordCount: 0, children: [] };
@@ -34,7 +48,7 @@ export function NoteTagTree({ paths, selected, onSelect }: Props) {
       }
       siblings = node.children;
     }
-    const node = nodes.get(path.name.normalize('NFC').toLocaleLowerCase());
+    const node = nodes.get(path.name.normalize('NFC').toLowerCase());
     if (node) node.recordCount = path.recordCount;
   }
   const branchNames = [...nodes.values()]
@@ -49,12 +63,9 @@ export function NoteTagTree({ paths, selected, onSelect }: Props) {
           return (
             <li key={node.name}>
               <div
-                className={`note-tag-branch-row${selected.normalize('NFC').toLocaleLowerCase() === node.name.normalize('NFC').toLocaleLowerCase() ? ' is-selected' : ''}`}
+                className={`note-tag-branch-row${selected.normalize('NFC').toLowerCase() === node.name.normalize('NFC').toLowerCase() ? ' is-selected' : ''}`}
               >
-                <Tooltip
-                  title={`#${node.name}`}
-                  mouseEnterDelay={0}
-                >
+                <Tooltip title={`#${node.name}`} mouseEnterDelay={0.6}>
                   <button
                     className="note-tag-branch-label"
                     aria-pressed={selected === node.name}
@@ -86,6 +97,18 @@ export function NoteTagTree({ paths, selected, onSelect }: Props) {
                     }
                     icon={<ChevronDown size={16} className={expanded ? '' : 'is-collapsed'} />}
                   />
+                ) : !archived && onArchive ? (
+                  <Tooltip title="归档" mouseEnterDelay={0.6}>
+                    <Button
+                      type="text"
+                      size="small"
+                      className="note-tag-archive-button"
+                      aria-label={`归档 ${node.name}`}
+                      disabled={archiveDisabled}
+                      icon={<Archive size={12} strokeWidth={1.65} />}
+                      onClick={() => onArchive(node.name)}
+                    />
+                  </Tooltip>
                 ) : (
                   <span className="note-tag-chevron-space" />
                 )}
@@ -102,7 +125,28 @@ export function NoteTagTree({ paths, selected, onSelect }: Props) {
   return (
     <section aria-label="笔记标签树">
       <div className="note-tag-tree-heading">
-        <span>全部标签 · {paths.length}</span>
+        {onScopeChange ? (
+          <div className="note-tag-scope" role="group" aria-label="标签范围">
+            <Button
+              type="text"
+              size="small"
+              aria-pressed={!archived}
+              onClick={() => onScopeChange(false)}
+            >
+              全部标签
+            </Button>
+            <Button
+              type="text"
+              size="small"
+              aria-pressed={Boolean(archived)}
+              onClick={() => onScopeChange(true)}
+            >
+              归档标签
+            </Button>
+          </div>
+        ) : (
+          <span>{archived ? '归档标签' : '全部标签'} · {paths.length}</span>
+        )}
         {!!branchNames.length && (
           <Button
             type="text"
@@ -116,7 +160,9 @@ export function NoteTagTree({ paths, selected, onSelect }: Props) {
       {roots.length ? (
         renderTags(roots)
       ) : (
-        <p className="note-tag-empty-hint">在笔记中输入 #标签，使用 / 创建三级标签。</p>
+        <p className="note-tag-empty-hint">
+          {archived ? '暂无归档标签' : '在笔记中输入 #标签，使用 / 创建三级标签。'}
+        </p>
       )}
     </section>
   );

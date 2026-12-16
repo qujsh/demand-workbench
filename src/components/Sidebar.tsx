@@ -1,5 +1,5 @@
 import { Avatar } from 'antd';
-import { avatarUrl } from '../features/auth';
+import { avatarInitials, avatarUrl } from '../features/auth';
 import { memberNumber } from '../shared/identity/memberPresentation';
 import { useState, type CSSProperties } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -100,7 +100,7 @@ export default function Sidebar({
           style={{ textDecoration: 'none' }}
         >
           <Avatar size={32} src={avatarUrl(user.avatarMediaNo)}>
-            {(user.nickname || '成员').slice(0, 1).toUpperCase()}
+            {avatarInitials(user.nickname)}
           </Avatar>
           <div>
             <strong>{user.nickname || memberNumber(user)}</strong>
