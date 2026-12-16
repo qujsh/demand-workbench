@@ -4,7 +4,7 @@ import { usePermissions } from '../account/hooks/usePermissions';
 import { NotePublishPreview } from './NotePublishPreview';
 import { NoteReviewStatus } from './NoteReviewStatus';
 import { NoteRecordContent } from './NoteRecordContent';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Alert,
@@ -47,8 +47,11 @@ import { NoteFloating } from './NoteFloating';
 import { useFloatingRecords } from './hooks/useFloatingRecords';
 import './notes.css';
 
+const noteViews = { 全部笔记: '', 草稿: 'drafts', 归档: 'archive', 回收站: 'trash' } as const;
+type NoteView = keyof typeof noteViews;
+
 export default function NotePage() {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const access = usePermissions();
   const [locateTag, setLocateTag] = useState<{ name: string } | null>(null);
   const [period, setPeriod] = useState('');
@@ -60,26 +63,38 @@ export default function NotePage() {
   const [keyword, setKeyword] = useState('');
   const [searchParams, setSearchParams] = useSearchParams();
   const filter =
-    searchParams.get('view') === 'trash'
-      ? '回收站'
-      : searchParams.get('view') === 'drafts'
-        ? '草稿'
-        : '全部笔记';
-  function setFilter(value: string) {
-    setSearchParams(
-      (current) => {
-        const next = new URLSearchParams(current);
-        if (value === '回收站') next.set('view', 'trash');
-        else if (value === '草稿') next.set('view', 'drafts');
-        else next.delete('view');
-        return next;
-      },
-      { replace: true },
-    );
+    (Object.keys(noteViews) as NoteView[]).find(
+      (view) => noteViews[view] === searchParams.get('view'),
+    ) ?? '全部笔记';
+  const isArchive = filter === '归档';
+  const tag = searchParams.get('tag') ?? '';
+  const selectView = useCallback(
+    (value: NoteView, path: string) => {
+      setSearchParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          if (noteViews[value]) next.set('view', noteViews[value]);
+          else next.delete('view');
+          if (path) next.set('tag', path);
+          else next.delete('tag');
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
+  const setTag = useCallback((path: string) => selectView(filter, path), [filter, selectView]);
+  function setFilter(value: NoteView) {
+    if (value !== filter) {
+      setPeriod('');
+      setAnchorDate('');
+      selectView(value, value === '归档' || isArchive ? '' : tag);
+    }
   }
-  const [tag, setTag] = useState(() => searchParams.get('tag') ?? '');
   const [visibility, setVisibility] = useState('all');
   const [tagManager, setTagManager] = useState(false);
+  const [mobileTags, setMobileTags] = useState(false);
   const [emptyingTrash, setEmptyingTrash] = useState(false);
   const [purgingRecord, setPurgingRecord] = useState<NoteRecord | null>(null);
   const [deletingTag, setDeletingTag] = useState<{ name: string; tagNo: string } | null>(null);
@@ -95,7 +110,9 @@ export default function NotePage() {
   const data = useNotes({
     status,
     keyword: debouncedKeyword,
-    tagNo: tag,
+    tagNo: '',
+    tagPath: tag,
+    archiveScope: status === 'SAVED' ? (isArchive ? 'archived' : 'active') : undefined,
     visibility: visibility === 'all' ? '' : visibility.toUpperCase(),
     period,
     anchorDate,
@@ -113,11 +130,15 @@ export default function NotePage() {
   const reportError = (error: unknown) => {
     void message.error(error instanceof Error ? error.message : '操作失败，请重试');
   };
-  const clearFilters = () => {
-    setTag('');
+  const resetSearch = () => {
     setKeyword('');
     setPeriod('');
+    setAnchorDate('');
     setVisibility('all');
+  };
+  const clearFilters = () => {
+    setTag('');
+    resetSearch();
   };
   const {
     editor,
@@ -132,8 +153,8 @@ export default function NotePage() {
     save,
     remove,
   } = useNoteEditingSession(data, access.can, reportError, (record) => {
-    setFilter(record.draft ? '草稿' : '全部笔记');
-    clearFilters();
+    selectView(record.draft ? '草稿' : '全部笔记', '');
+    resetSearch();
   });
   const detailNavigation = useNoteDetailNavigation(
     detail,
@@ -152,7 +173,7 @@ export default function NotePage() {
       if (tag === mergeTask.sourceName) setTag(mergeTask.targetName);
       message.success(`已将 #${mergeTask.sourceName} 合并到 #${mergeTask.targetName}`);
     }
-  }, [mergeTask, tag, message]);
+  }, [mergeTask, tag, message, setTag]);
   const writeTag = async (action: Parameters<typeof data.tagWrite.mutateAsync>[0]) => {
     try {
       await data.tagWrite.mutateAsync(action);
@@ -189,14 +210,82 @@ export default function NotePage() {
   };
   const counts = (name: string) =>
     data.tags.data?.tags.find((item) => item.name === name)?.recordCount ?? 0;
+  const archiveRoots = data.tags.data?.archiveRoots ?? [];
+  function coveringArchive(path: string, excluded?: string) {
+    const normalized = path.normalize('NFC').toLowerCase();
+    return archiveRoots
+      .filter((root) => {
+        const key = root.normalize('NFC').toLowerCase();
+        return root !== excluded && (normalized === key || normalized.startsWith(key + '/'));
+      })
+      .sort((a, b) => b.length - a.length)[0];
+  }
+  const selectedArchiveRoot = isArchive ? coveringArchive(tag) : undefined;
+  const archiveDisabled = !access.can('notes.edit') || tagsLocked || data.archiveTag.isPending;
+  function confirmTagArchive(path: string, archived: boolean) {
+    modal.confirm({
+      title: archived ? '归档标签？' : '取消归档？',
+      content: archived
+        ? `「${path}」及其子标签会移入归档，相关笔记会从普通列表隐藏。`
+        : `解除「${path}」的归档，恢复不再命中其他归档标签的笔记。`,
+      okText: archived ? '确认归档' : '取消归档',
+      cancelText: '返回',
+      onOk: async () => {
+        try {
+          await data.archiveTag.mutateAsync({ tagPath: path, archived });
+          const remaining = coveringArchive(path, path);
+          selectView(
+            archived || remaining ? '归档' : '全部笔记',
+            archived || remaining ? path : '',
+          );
+          resetSearch();
+          setMobileTags(false);
+          void message.success(archived ? '标签已归档' : '已取消归档');
+        } catch (error) {
+          reportError(error);
+          throw error;
+        }
+      },
+    });
+  }
+  function selectTag(path: string) {
+    setPeriod('');
+    setAnchorDate('');
+    if (isArchive) {
+      selectView(coveringArchive(path) ? '归档' : '全部笔记', path);
+    } else if (filter === '全部笔记' && coveringArchive(path)) {
+      selectView('归档', path);
+    } else {
+      setTag(path);
+    }
+  }
+  const renderTagTree = (onSelect = selectTag) => (
+    <NoteTagTree
+      paths={
+        isArchive
+          ? (data.tags.data?.archivedPaths ?? [])
+          : (data.tags.data?.activePaths ?? data.tags.data?.paths ?? [])
+      }
+      selected={tag}
+      archived={isArchive}
+      onScopeChange={(archived) => {
+        if (archived !== isArchive) setFilter(archived ? '归档' : '全部笔记');
+      }}
+      onArchive={(path) => confirmTagArchive(path, true)}
+      archiveDisabled={archiveDisabled}
+      onSelect={onSelect}
+    />
+  );
   const filtered = records;
   const emptyDescription = hasFilters
     ? '没有找到符合条件的记录'
-    : status === 'DRAFT'
-      ? '暂无草稿'
-      : status === 'TRASH'
-        ? '回收站是空的'
-        : '这里还没有记录';
+    : isArchive
+      ? '暂无归档笔记'
+      : status === 'DRAFT'
+        ? '暂无草稿'
+        : status === 'TRASH'
+          ? '回收站是空的'
+          : '这里还没有记录';
   const content = (record: NoteRecord, full = false) => (
     <NoteRecordContent
       record={record}
@@ -207,7 +296,7 @@ export default function NotePage() {
         void openRecord(value);
       }}
       onTag={(name) => {
-        setTag(name);
+        selectTag(name);
         setDetail(null);
       }}
       onRetry={(value) => {
@@ -262,10 +351,10 @@ export default function NotePage() {
               </span>
             </button>
             <div className="note-list-toolbar">
-              <Segmented
+              <Segmented<NoteView>
                 styles={{ item: { margin: 0 } }}
                 value={filter}
-                options={['全部笔记', '草稿', '回收站']}
+                options={Object.keys(noteViews) as NoteView[]}
                 onChange={setFilter}
               />
               <div className="note-toolbar-right">
@@ -289,10 +378,9 @@ export default function NotePage() {
                 />
                 <Button
                   className="note-mobile-tags"
-                  disabled={!access.can('notes.edit')}
-                  aria-label="管理标签"
+                  aria-label="我的标签"
                   icon={<SlidersHorizontal size={16} />}
-                  onClick={() => setTagManager(true)}
+                  onClick={() => setMobileTags(true)}
                 />
               </div>
             </div>
@@ -403,7 +491,14 @@ export default function NotePage() {
               <div className="note-filter-summary">
                 <div>
                   {tag && (
-                    <Tag closable onClose={() => setTag('')}>
+                    <Tag
+                      closable
+                      onClose={() => {
+                        setTag('');
+                        setPeriod('');
+                        setAnchorDate('');
+                      }}
+                    >
                       # {tag}
                     </Tag>
                   )}
@@ -418,9 +513,20 @@ export default function NotePage() {
                   )}
                   <span>已筛选 · 共 {total} 条相关记录</span>
                 </div>
-                <Button type="link" size="small" onClick={clearFilters}>
-                  清除筛选
-                </Button>
+                <div>
+                  {selectedArchiveRoot && (
+                    <Button
+                      size="small"
+                      disabled={archiveDisabled}
+                      onClick={() => confirmTagArchive(selectedArchiveRoot, false)}
+                    >
+                      取消归档
+                    </Button>
+                  )}
+                  <Button type="link" size="small" onClick={clearFilters}>
+                    清除筛选
+                  </Button>
+                </div>
               </div>
             )}
             <div className="note-timeline">
@@ -454,7 +560,7 @@ export default function NotePage() {
               {data.records.isLoading && <p role="status">正在加载记录…</p>}
               {!data.records.isLoading && !data.records.isError && filtered.length === 0 && (
                 <Empty description={emptyDescription} image={Empty.PRESENTED_IMAGE_SIMPLE}>
-                  {hasFilters ? (
+                  {isArchive ? null : hasFilters ? (
                     <Button onClick={clearFilters}>清除筛选</Button>
                   ) : status === 'SAVED' && access.can('notes.create') ? (
                     <Button
@@ -642,10 +748,17 @@ export default function NotePage() {
                 管理标签
               </Button>
             </div>
-            <button className={`note-tag-row ${!tag ? 'selected' : ''}`} onClick={() => setTag('')}>
+            <button
+              className={`note-tag-row ${!isArchive && !tag ? 'selected' : ''}`}
+              onClick={() => {
+                setPeriod('');
+                setAnchorDate('');
+                selectView(isArchive ? '全部笔记' : filter, '');
+              }}
+            >
               <Hash size={16} />
               <span>全部笔记</span>
-              <small>{data.tags.data?.recordCount ?? 0}</small>
+              <small>{data.tags.data?.activeRecordCount ?? data.tags.data?.recordCount ?? 0}</small>
             </button>
             {data.tags.isError && (
               <Alert
@@ -662,14 +775,7 @@ export default function NotePage() {
                 }
               />
             )}
-            <NoteTagTree
-              paths={(data.tags.data?.paths ?? []).map((path) => ({
-                ...path,
-                recordCount: counts(path.name),
-              }))}
-              selected={tag}
-              onSelect={setTag}
-            />
+            {renderTagTree()}
             <NoteFloating
               floating={floating}
               openIds={openFloats}
@@ -738,7 +844,7 @@ export default function NotePage() {
                   <button
                     key={name}
                     onClick={() => {
-                      setTag(name);
+                      selectTag(name);
                       setDetail(null);
                     }}
                   >
@@ -760,6 +866,37 @@ export default function NotePage() {
           }
         />
       )}
+      <Drawer
+        title="我的标签"
+        open={mobileTags}
+        size={400}
+        onClose={() => setMobileTags(false)}
+        extra={
+          <Button
+            type="text"
+            disabled={!access.can('notes.edit')}
+            onClick={() => {
+              setMobileTags(false);
+              setTagManager(true);
+            }}
+          >
+            管理标签
+          </Button>
+        }
+      >
+        {data.tags.isError && (
+          <Alert
+            type="error"
+            title="标签加载失败"
+            action={<Button onClick={() => void data.tags.refetch()}>重试</Button>}
+          />
+        )}
+        {mobileTags &&
+          renderTagTree((path) => {
+            selectTag(path);
+            setMobileTags(false);
+          })}
+      </Drawer>
       <Drawer
         title="管理标签"
         open={tagManager}

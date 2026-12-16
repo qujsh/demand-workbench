@@ -101,8 +101,13 @@ const detailSchema = summarySchema.extend({
     })
     .nullable(),
 });
+const tagPathSchema = z.object({ name: z.string(), recordCount: z.number() });
 export const noteTagsSchema = z.object({
-  paths: z.array(z.object({ name: z.string(), recordCount: z.number() })).default([]),
+  paths: z.array(tagPathSchema).default([]),
+  activePaths: z.array(tagPathSchema).optional(),
+  archivedPaths: z.array(tagPathSchema).default([]),
+  archiveRoots: z.array(z.string()).default([]),
+  activeRecordCount: z.number().optional(),
   orderVersion: z.number(),
   tags: z.array(tagSchema),
   recordCount: z.number(),
@@ -116,6 +121,7 @@ export type NoteFilters = {
   visibility: string;
   period: string;
   anchorDate?: string;
+  archiveScope?: 'active' | 'archived';
 };
 function query(values: Record<string, string>) {
   return new URLSearchParams(Object.entries(values).filter(([, value]) => value)).toString();
@@ -173,9 +179,15 @@ export async function listNotes(
 export function getTags(signal?: AbortSignal) {
   return requestJson('/api/v1/notes/tags', apiResponseSchema(noteTagsSchema), { signal });
 }
-export function getPeriods(status: string, signal?: AbortSignal) {
+export function setTagArchived(input: { tagPath: string; archived: boolean }) {
+  return post('tags/archive', z.object({ archived: z.boolean() }), input);
+}
+export function getPeriods(
+  filters: Pick<NoteFilters, 'status' | 'archiveScope' | 'tagPath'>,
+  signal?: AbortSignal,
+) {
   return requestJson(
-    `/api/v1/notes/records/periods?${query({ status })}`,
+    `/api/v1/notes/records/periods?${query(filters)}`,
     apiResponseSchema(
       z.object({ years: z.array(z.object({ year: z.string(), months: z.array(z.string()) })) }),
     ),
