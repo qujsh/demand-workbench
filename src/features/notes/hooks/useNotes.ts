@@ -84,8 +84,20 @@ export function useNotes(filters: api.NoteFilters) {
     queryKey: ['notes', 'periods', periodFilters],
     queryFn: ({ signal }) => api.getPeriods(periodFilters, signal),
   });
-  const archiveTag = useMutation({ mutationFn: api.setTagArchived, onSettled: invalidate });
-  const unarchiveNote = useMutation({ mutationFn: api.unarchiveNote, onSettled: invalidate });
+  const refreshArchive = () => {
+    void client.invalidateQueries({ queryKey: ['notes', 'tags'] });
+    void client.invalidateQueries({
+      predicate: ({ queryKey: [feature, resource, filters] }) =>
+        feature === 'notes' &&
+        (resource === 'records' || resource === 'periods') &&
+        typeof filters === 'object' &&
+        filters !== null &&
+        'archiveScope' in filters &&
+        Boolean(filters.archiveScope),
+    });
+  };
+  const archiveTag = useMutation({ mutationFn: api.setTagArchived, onSettled: refreshArchive });
+  const unarchiveNote = useMutation({ mutationFn: api.unarchiveNote, onSettled: refreshArchive });
   const save = useMutation({
     mutationFn: api.saveNote,
     onSuccess: invalidate,
