@@ -4,6 +4,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiKeySettings } from './ApiKeySettings';
 
+// 这些用例验证交互和明文生命周期，省去 JSDOM 中的 Ant Design 样式注入。
+const testTheme = { zeroRuntime: true, token: { motion: false } };
+
 const key = {
   keyNo: 'KEY-test',
   name: 'Codex',
@@ -51,7 +54,7 @@ it('创建后仅在弹窗展示明文，关闭后移除，Query缓存不含完�
   );
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <ConfigProvider theme={{ token: { motion: false } }}>
+    <ConfigProvider theme={testTheme}>
       <QueryClientProvider client={client}>
         <ApiKeySettings />
       </QueryClientProvider>
@@ -94,7 +97,7 @@ it('永久密钥在列表简洁展示，编号和完整时间放入详情弹窗'
   );
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <ConfigProvider theme={{ token: { motion: false } }}>
+    <ConfigProvider theme={testTheme}>
       <QueryClientProvider client={client}>
         <ApiKeySettings />
       </QueryClientProvider>
@@ -122,7 +125,7 @@ it('没有附件上传权限时不能选择图片范围，具备上传和写入�
   );
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = render(
-    <ConfigProvider theme={{ token: { motion: false } }}>
+    <ConfigProvider theme={testTheme}>
       <QueryClientProvider client={client}>
         <ApiKeySettings permissions={['notes.use', 'notes.create']} />
       </QueryClientProvider>
@@ -139,7 +142,7 @@ it('没有附件上传权限时不能选择图片范围，具备上传和写入�
     false,
   );
   view.rerender(
-    <ConfigProvider theme={{ token: { motion: false } }}>
+    <ConfigProvider theme={testTheme}>
       <QueryClientProvider client={client}>
         <ApiKeySettings permissions={['notes.use', 'notes.create', 'files.upload']} />
       </QueryClientProvider>
