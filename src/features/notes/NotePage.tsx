@@ -32,7 +32,13 @@ import {
 } from 'lucide-react';
 import dayjs from 'dayjs';
 import { type NoteRecord } from './noteModels';
-import { useNotes } from './hooks/useNotes';
+import {
+  useArchiveTagKeyword,
+  useArchiveTagPath,
+  useArchiveTags,
+  useNotes,
+  useNoteTagCatalog,
+} from './hooks/useNotes';
 import { useNoteEditingSession } from './hooks/useNoteEditingSession';
 import { NoteEditor } from './NoteEditor';
 import { NoteTagAdd } from './NoteTagAdd';
@@ -40,6 +46,7 @@ import { NoteTagMergeProgress } from './NoteTagMergeProgress';
 import { NoteTagMerge } from './NoteTagMerge';
 import { NoteTagSorter } from './NoteTagSorter';
 import { NoteTagTree } from './NoteTagTree';
+import { NoteArchiveTagTree } from './NoteArchiveTagTree';
 import { NoteEmptyTrashModal } from './NoteEmptyTrashModal';
 import { NotePurgeModal } from './NotePurgeModal';
 import { NoteTagDeleteModal } from './NoteTagDeleteModal';
@@ -49,6 +56,7 @@ import './notes.css';
 
 const noteViews = { 全部笔记: '', 草稿: 'drafts', 归档: 'archive', 回收站: 'trash' } as const;
 type NoteView = keyof typeof noteViews;
+const tagKey = (name: string) => name.normalize('NFC').toLowerCase();
 
 export default function NotePage() {
   const { message, modal } = App.useApp();
@@ -94,6 +102,7 @@ export default function NotePage() {
   }
   const [visibility, setVisibility] = useState('all');
   const [tagManager, setTagManager] = useState(false);
+  const [archiveManagerSearch, setArchiveManagerSearch] = useState('');
   const [mobileTags, setMobileTags] = useState(false);
   const [emptyingTrash, setEmptyingTrash] = useState(false);
   const [purgingRecord, setPurgingRecord] = useState<NoteRecord | null>(null);
@@ -119,7 +128,6 @@ export default function NotePage() {
   });
   const records = data.records.data?.pages.flatMap((page) => page.items) ?? [];
   const total = data.records.data?.pages[0]?.matchedCount ?? 0;
-  const tags = data.tags.data?.tags.map((item) => item.name) ?? [];
   const periods = (data.periods.data?.years ?? []).map(({ year, months }) => ({
     label: `${year} 年`,
     options: [
@@ -156,6 +164,16 @@ export default function NotePage() {
     selectView(record.draft ? '草稿' : '全部笔记', '');
     resetSearch();
   });
+  const catalog = useNoteTagCatalog(Boolean(editor) || (tagManager && !isArchive));
+  const tags = catalog.data?.tags.map((item) => item.name) ?? [];
+  const archiveKeyword = useArchiveTagKeyword(archiveManagerSearch);
+  const archiveManager = useArchiveTags(
+    { keyword: archiveKeyword, registeredOnly: 'true' },
+    tagManager && isArchive,
+  );
+  const archiveManagementTags = archiveManager.data?.pages.flatMap(({ items }) => items) ?? [];
+  const archivePath = useArchiveTagPath(isArchive ? tag : '');
+  const archiveTrail = archivePath.data?.items ?? [];
   const detailNavigation = useNoteDetailNavigation(
     detail,
     records,
@@ -208,32 +226,18 @@ export default function NotePage() {
     setBrowseDate(date);
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
-  const tagPaths = data.tags.data?.paths ?? [];
-  const managementPaths = isArchive
-    ? (data.tags.data?.archivedPaths ?? [])
-    : (data.tags.data?.activePaths ??
-      (tagPaths.length ? tagPaths : (data.tags.data?.tags ?? [])));
+  const managementPaths = isArchive ? archiveManagementTags : (data.tags.data?.activePaths ?? []);
   const managementCounts = new Map(
     managementPaths.map(({ name, recordCount }) => [
       name.normalize('NFC').toLowerCase(),
       recordCount,
     ]),
   );
-  const managementTags = tags.filter((name) =>
-    managementCounts.has(name.normalize('NFC').toLowerCase()),
-  );
+  const managementTags = isArchive
+    ? archiveManagementTags.map(({ name }) => name)
+    : tags.filter((name) => managementCounts.has(tagKey(name)));
   const counts = (name: string) => managementCounts.get(name.normalize('NFC').toLowerCase()) ?? 0;
-  const archiveRoots = data.tags.data?.archiveRoots ?? [];
-  function coveringArchive(path: string, excluded?: string) {
-    const normalized = path.normalize('NFC').toLowerCase();
-    return archiveRoots
-      .filter((root) => {
-        const key = root.normalize('NFC').toLowerCase();
-        return root !== excluded && (normalized === key || normalized.startsWith(key + '/'));
-      })
-      .sort((a, b) => b.length - a.length)[0];
-  }
-  const selectedArchiveRoot = isArchive ? coveringArchive(tag) : undefined;
+  const selectedArchiveRoot = archiveTrail.find(({ key }) => key === tagKey(tag))?.rule;
   const archiveDisabled =
     !access.can('notes.edit') ||
     tagsLocked ||
@@ -248,7 +252,8 @@ export default function NotePage() {
       void message.success('标签已归档');
       return;
     }
-    selectView('归档', coveringArchive(tag, path) ? tag : '');
+    const remaining = tag ? await data.resolveArchivePath(tag).catch(() => undefined) : undefined;
+    selectView('归档', remaining?.items.some(({ key }) => key === tagKey(tag)) ? tag : '');
     resetSearch();
     setMobileTags(false);
     void message.success('已取消归档');
@@ -289,39 +294,45 @@ export default function NotePage() {
   function selectTag(path: string) {
     setPeriod('');
     setAnchorDate('');
-    if (isArchive) {
-      selectView(coveringArchive(path) ? '归档' : '全部笔记', path);
-    } else if (
-      filter === '全部笔记' &&
-      coveringArchive(path) &&
-      !data.tags.data?.activePaths?.some(
-        ({ name }) => name.normalize('NFC').toLowerCase() === path.normalize('NFC').toLowerCase(),
-      )
-    ) {
-      selectView('归档', path);
-    } else {
-      setTag(path);
-    }
+    setTag(path);
   }
-  const renderTagTree = (onSelect = selectTag) => (
-    <NoteTagTree
-      paths={
-        isArchive
-          ? (data.tags.data?.archivedPaths ?? [])
-          : (data.tags.data?.activePaths ?? data.tags.data?.paths ?? [])
-      }
-      selected={tag}
-      archived={isArchive}
-      onScopeChange={(archived) => {
-        if (archived !== isArchive) setFilter(archived ? '归档' : '全部笔记');
-      }}
-      onArchive={(path) => {
-        void updateTagArchive(path, true).catch(reportError);
-      }}
-      archiveDisabled={archiveDisabled}
-      onSelect={onSelect}
-    />
-  );
+  function selectRecordTag(path: string) {
+    if (!isArchive) {
+      selectTag(path);
+      return;
+    }
+    void data
+      .resolveArchivePath(path)
+      .then(({ items }) => {
+        setPeriod('');
+        setAnchorDate('');
+        selectView(items.some(({ key }) => key === tagKey(path)) ? '归档' : '全部笔记', path);
+      })
+      .catch(reportError);
+  }
+  const changeTagScope = (archived: boolean) => {
+    if (archived !== isArchive) setFilter(archived ? '归档' : '全部笔记');
+  };
+  const renderTagTree = (onSelect = selectTag) =>
+    isArchive ? (
+      <NoteArchiveTagTree
+        selected={tag}
+        trail={archiveTrail}
+        onScopeChange={changeTagScope}
+        onSelect={onSelect}
+      />
+    ) : (
+      <NoteTagTree
+        paths={data.tags.data?.activePaths ?? []}
+        selected={tag}
+        onScopeChange={changeTagScope}
+        onArchive={(path) => {
+          void updateTagArchive(path, true).catch(reportError);
+        }}
+        archiveDisabled={archiveDisabled}
+        onSelect={onSelect}
+      />
+    );
   const filtered = records;
   const emptyDescription = hasFilters
     ? '没有找到符合条件的记录'
@@ -342,7 +353,7 @@ export default function NotePage() {
         void openRecord(value);
       }}
       onTag={(name) => {
-        selectTag(name);
+        selectRecordTag(name);
         setDetail(null);
       }}
       onRetry={(value) => {
@@ -902,7 +913,7 @@ export default function NotePage() {
                   <button
                     key={name}
                     onClick={() => {
-                      selectTag(name);
+                      selectRecordTag(name);
                       setDetail(null);
                     }}
                   >
@@ -949,11 +960,10 @@ export default function NotePage() {
             action={<Button onClick={() => void data.tags.refetch()}>重试</Button>}
           />
         )}
-        {mobileTags &&
-          renderTagTree((path) => {
-            selectTag(path);
-            setMobileTags(false);
-          })}
+        {renderTagTree((path) => {
+          selectTag(path);
+          setMobileTags(false);
+        })}
       </Drawer>
       <Drawer
         title="管理标签"
@@ -964,6 +974,7 @@ export default function NotePage() {
             setTagManager(false);
             setMergingTags(false);
             setMergeSelection([]);
+            setArchiveManagerSearch('');
           }
         }}
       >
@@ -981,6 +992,16 @@ export default function NotePage() {
             retrying={data.retryMerge.isPending}
             onRetry={() => data.retryMerge.mutate(mergeTask.taskNo, { onError: reportError })}
           />
+        ) : (isArchive ? archiveManager : catalog).isError && !managementTags.length ? (
+          <Alert
+            type="error"
+            title="标签加载失败"
+            action={
+              <Button onClick={() => void (isArchive ? archiveManager : catalog).refetch()}>
+                重试
+              </Button>
+            }
+          />
         ) : (
           <>
             <p className="note-tag-intro">
@@ -990,6 +1011,17 @@ export default function NotePage() {
               aria-busy={data.tagWrite.isPending}
               style={data.tagWrite.isPending ? { pointerEvents: 'none', opacity: 0.6 } : undefined}
             >
+              {isArchive && (
+                <Input
+                  className="note-tag-search"
+                  placeholder="搜索归档标签"
+                  aria-label="搜索待管理的归档标签"
+                  allowClear
+                  maxLength={92}
+                  value={archiveManagerSearch}
+                  onChange={(event) => setArchiveManagerSearch(event.target.value)}
+                />
+              )}
               {mergingTags ? (
                 <NoteTagMerge
                   selection={mergeSelection}
@@ -1040,19 +1072,28 @@ export default function NotePage() {
                 count={counts}
                 onOrder={(names) => {
                   if (data.tagWrite.isPending) return;
-                  const reorderedNames = names.values();
-                  const visibleNames = new Set(managementTags);
-                  const completeOrder = tags.map((name) =>
-                    visibleNames.has(name) ? (reorderedNames.next().value ?? name) : name,
-                  );
-                  void writeTag({ kind: 'order', names: completeOrder }).catch(() => undefined);
+                  void writeTag({ kind: 'order', names, scoped: true }).catch(() => undefined);
                 }}
                 onDelete={(name) => {
-                  const current = data.tags.data?.tags.find((item) => item.name === name);
-                  if (current) setDeletingTag({ name, tagNo: current.tagNo });
+                  const current = (isArchive ? archiveManagementTags : catalog.data?.tags)?.find(
+                    (item) => item.name === name,
+                  );
+                  if (current?.tagNo) setDeletingTag({ name, tagNo: current.tagNo });
                 }}
               />
-              {!managementTags.length && data.tags.isSuccess && (
+              {isArchive && archiveManager.hasNextPage && (
+                <Button
+                  type="link"
+                  loading={archiveManager.isFetchingNextPage}
+                  onClick={() => void archiveManager.fetchNextPage()}
+                >
+                  {archiveManager.isFetchNextPageError ? '重试加载' : '展开更多'}
+                </Button>
+              )}
+              {!managementTags.length && (isArchive ? archiveManager : catalog).isPending && (
+                <p role="status">正在加载标签…</p>
+              )}
+              {!managementTags.length && (isArchive ? archiveManager : catalog).isSuccess && (
                 <p className="note-tag-empty-hint">{isArchive ? '暂无归档标签' : '暂无标签'}</p>
               )}
             </div>
