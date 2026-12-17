@@ -2,16 +2,20 @@
 """手动发布静态前端；版本目录只增不改，最后切换根入口。"""
 import argparse
 from html.parser import HTMLParser
+from http.client import HTTPException
 import ipaddress
 import json
 import mimetypes
 import os
 from pathlib import Path
 import re
+import socket
+import ssl
 import sys
 import tempfile
 import time
-from urllib.parse import urlparse
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
 
 REPORT = Path("web-deployment-result.json")
@@ -79,24 +83,52 @@ def entry_assets(content, sha):
     return parser.assets
 
 
-def fetch(url, html=False):
-    request = Request(url, headers={"Cache-Control": "no-cache", "User-Agent": "freeligo-workbench-deploy"})
-    with urlopen(request, timeout=10) as response:
-        if (response.status != 200 or response.url != url
-                or urlparse(response.url).scheme != "https"
-                or urlparse(response.url).netloc != urlparse(url).netloc):
-            raise ValueError("公开访问未返回当前 HTTPS 站点的 200 响应")
-        if html and ("text/html" not in response.headers.get("Content-Type", "")
-                     or "attachment" in response.headers.get("Content-Disposition", "").lower()):
-            raise ValueError("HTML 未正常展示，请检查域名、MIME 和强制下载设置")
-        data = response.read(50 * 1024 * 1024 + 1)
-        if len(data) > 50 * 1024 * 1024:
-            raise ValueError("文件超过发布验证上限")
-        return data
-
-
 class DeploymentError(ValueError):
     """Only controlled messages safe for Actions logs and reports."""
+
+
+def public_resource_error(url, reason):
+    path = quote(urlparse(url).path or "/", safe="/-._~")
+    return DeploymentError(f"公开资源 {path} 读取失败（{reason}）")
+
+
+def public_network_reason(error):
+    if isinstance(error, URLError):
+        error = error.reason
+    if isinstance(error, socket.gaierror):
+        return "DNS 解析失败"
+    if isinstance(error, ssl.SSLError):
+        return "TLS 连接或证书校验失败"
+    if isinstance(error, TimeoutError):
+        return "请求超时"
+    if isinstance(error, ConnectionError):
+        return "连接失败或中断"
+    if isinstance(error, HTTPException):
+        return "HTTP 响应读取失败"
+    return "网络请求失败"
+
+
+def fetch(url, html=False):
+    request = Request(url, headers={"Cache-Control": "no-cache", "User-Agent": "freeligo-workbench-deploy"})
+    try:
+        with urlopen(request, timeout=10) as response:
+            if response.url != url:
+                raise public_resource_error(url, "请求发生了重定向")
+            if urlparse(response.url).scheme != "https":
+                raise public_resource_error(url, "响应未使用 HTTPS")
+            if response.status != 200:
+                raise public_resource_error(url, f"HTTP {response.status}")
+            if html and ("text/html" not in response.headers.get("Content-Type", "")
+                         or "attachment" in response.headers.get("Content-Disposition", "").lower()):
+                raise public_resource_error(url, "HTML MIME 类型或下载设置异常")
+            data = response.read(50 * 1024 * 1024 + 1)
+            if len(data) > 50 * 1024 * 1024:
+                raise public_resource_error(url, "文件超过发布验证上限")
+            return data
+    except HTTPError as error:
+        raise public_resource_error(url, f"HTTP {error.code}") from None
+    except (OSError, HTTPException) as error:
+        raise public_resource_error(url, public_network_reason(error)) from None
 
 
 class QiniuStorage:
@@ -180,15 +212,17 @@ def publish(config, storage, result, dist=Path("dist")):
         content = entry.read_bytes()
         assets = entry_assets(content, sha)
         result["stage"] = "验证版本资源公开访问"
-        if fetch(origin + "/" + prefix + "index.html", html=True) != content:
-            raise ValueError("版本入口与构建内容不一致")
+        entry_url = origin + "/" + prefix + "index.html"
+        if fetch(entry_url, html=True) != content:
+            raise public_resource_error(entry_url, "版本入口与构建内容不一致")
         for asset in assets:
-            data = fetch(origin + asset)
+            asset_url = origin + asset
+            data = fetch(asset_url)
             relative = asset.removeprefix("/" + prefix)
             if not config["restore"] and data != (dist / relative).read_bytes():
-                raise ValueError("版本资源内容与构建内容不一致")
+                raise public_resource_error(asset_url, "版本资源内容与构建内容不一致")
             if not data:
-                raise ValueError("版本资源为空")
+                raise public_resource_error(asset_url, "版本资源为空")
         result["stage"] = "切换根入口"
         # 在操作前标记，网络超时可能发生在服务端已写入但未返回的情况下。
         result["entry_may_have_changed"] = True
