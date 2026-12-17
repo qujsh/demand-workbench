@@ -2,6 +2,7 @@ import importlib.util
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
+from urllib.error import HTTPError, URLError
 import unittest
 from unittest.mock import Mock, patch
 
@@ -77,6 +78,20 @@ class PublishTest(unittest.TestCase):
             web.publish(self.config, self.storage, self.result, self.dist)
         self.assertFalse(self.result["entry_may_have_changed"])
         self.assertNotIn("index.html", [call.args[0] for call in self.storage.upload.call_args_list])
+
+    def test_public_read_reports_safe_path_and_error_category(self):
+        path = f"/releases/{SHA}/assets/app.js"
+        url = self.config["origin"] + path + "?token=secret"
+        for error, reason in (
+            (HTTPError(url, 503, "secret response", {}, None), "HTTP 503"),
+            (URLError(TimeoutError("secret timeout")), "请求超时"),
+        ):
+            with self.subTest(reason=reason), patch.object(web, "urlopen", side_effect=error):
+                with self.assertRaises(web.DeploymentError) as caught:
+                    web.fetch(url)
+                self.assertIn(path, str(caught.exception))
+                self.assertIn(reason, str(caught.exception))
+                self.assertNotIn("secret", str(caught.exception))
 
     def test_refresh_failure_reports_possible_entry_change(self):
         self.storage.refresh.side_effect = RuntimeError("refresh failed")
