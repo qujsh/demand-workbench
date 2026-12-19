@@ -210,7 +210,7 @@ export function ApiKeySettings({ permissions }: { permissions?: string[] }) {
         />
       </section>
       <section className="api-key-resources" aria-labelledby="api-key-resources-title">
-        <h3 id="api-key-resources-title">MCP 与 Skill</h3>
+        <h3 id="api-key-resources-title">Skill 与 MCP</h3>
         <Tabs
           destroyOnHidden
           defaultActiveKey="codex"
@@ -220,8 +220,8 @@ export function ApiKeySettings({ permissions }: { permissions?: string[] }) {
               label: 'Codex',
               children: (
                 <>
-                  <McpConnectionGuide />
                   <ArchiveSkillGuide />
+                  <McpConnectionGuide />
                 </>
               ),
             },

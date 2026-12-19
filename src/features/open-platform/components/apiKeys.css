@@ -9,7 +9,8 @@
   margin: 0;
 }
 .api-key-settings > p,
-.api-key-guide p {
+.api-key-guide p,
+.api-key-skill p {
   color: var(--muted);
   font-size: 14px;
   line-height: 1.6;
@@ -49,6 +50,10 @@
   font-weight: 500;
   margin: 0 0 8px;
 }
+.api-key-guide > h4,
+.api-key-skill-heading > h4 {
+  font-size: 16px;
+}
 .mcp-diagnostic p {
   margin: 0 0 12px;
 }
@@ -69,7 +74,8 @@
   color: var(--muted);
   font-size: 12px;
 }
-.api-key-guide .mcp-code pre {
+.api-key-guide .mcp-code pre,
+.api-key-skill .mcp-code pre {
   margin: 0;
   padding: 16px;
   border: 0;
@@ -85,7 +91,7 @@
   line-height: 1.6;
 }
 .mcp-diagnostic {
-  padding-top: 4px;
+  margin-top: 20px;
 }
 .mcp-diagnostic-input {
   width: 100%;
@@ -191,8 +197,7 @@
 }
 
 .api-key-toolbar h3,
-.api-key-resources h3,
-.api-key-skill h4 {
+.api-key-resources h3 {
   margin: 0;
   font-size: 18px;
   font-weight: 500;
@@ -228,21 +233,32 @@
 .api-key-guide .mcp-config-note {
   margin: 0;
 }
-.mcp-diagnostic-collapse {
-  margin-top: 8px;
-}
 .api-key-skill {
+  margin-bottom: 20px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+.api-key-skill-heading {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 16px;
-  margin-top: 12px;
-  padding: 16px 0 0;
-  border-top: 1px solid var(--border);
 }
-.api-key-skill h4 {
+.api-key-skill-heading > h4 {
+  margin: 0;
+  font-weight: 500;
+}
+.api-key-skill h5 {
   font-size: 14px;
+  margin: 14px 0 0;
+  font-weight: 500;
+}
+.api-key-skill p {
+  margin: 6px 0 0;
+}
+.api-key-skill .mcp-code {
+  margin-top: 8px;
 }
 .api-key-skill a {
   overflow-wrap: anywhere;
