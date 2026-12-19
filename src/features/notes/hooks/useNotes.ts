@@ -1,7 +1,48 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as api from '../api/noteApi';
 import type { NoteRecord } from '../noteModels';
+
+const catalogKey = ['notes', 'tags', 'catalog'];
+const catalogOptions = {
+  queryKey: catalogKey,
+  queryFn: ({ signal }: { signal: AbortSignal }) => api.getTags(signal, 'catalog'),
+};
+
+export function useNoteTagCatalog(enabled: boolean) {
+  return useQuery({ ...catalogOptions, enabled });
+}
+
+function archivePathOptions(tagPath: string) {
+  return {
+    queryKey: ['notes', 'tags', 'archive-path', tagPath],
+    queryFn: ({ signal }: { signal: AbortSignal }) => api.getArchiveTags({ tagPath }, '', signal),
+    staleTime: 30_000,
+  };
+}
+
+export function useArchiveTagPath(tagPath: string) {
+  return useQuery({ ...archivePathOptions(tagPath), enabled: Boolean(tagPath) });
+}
+
+export function useArchiveTagKeyword(value: string) {
+  const [keyword, setKeyword] = useState('');
+  useEffect(() => {
+    const timer = window.setTimeout(() => setKeyword(value.trim().replace(/^#+/, '')), 250);
+    return () => window.clearTimeout(timer);
+  }, [value]);
+  return value.trim().replace(/^#+/, '') ? keyword : '';
+}
+
+export function useArchiveTags(filters: api.ArchiveTagFilter, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: ['notes', 'tags', 'archive-page', filters],
+    enabled,
+    initialPageParam: '',
+    queryFn: ({ pageParam, signal }) => api.getArchiveTags(filters, pageParam, signal),
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+  });
+}
 
 /** 服务端数据只保留在Query缓存；编辑器维护独立本地草稿。 */
 export function useNotes(filters: api.NoteFilters) {
@@ -52,24 +93,15 @@ export function useNotes(filters: api.NoteFilters) {
   });
   const tags = useQuery({
     queryKey: ['notes', 'tags'],
-    queryFn: ({ signal }) => api.getTags(signal),
+    queryFn: ({ signal }) => api.getTags(signal, 'active'),
   });
-  const selectedTag =
-    filters.archiveScope !== 'archived'
-      ? tags.data?.tags.find((tag) => tag.name === filters.tagPath)
-      : undefined;
-  const resolvedFilters = {
-    ...filters,
-    tagNo: selectedTag?.tagNo ?? filters.tagNo,
-    tagPath: selectedTag ? '' : filters.tagPath,
-  };
+  const resolveArchivePath = (tagPath: string) => client.fetchQuery(archivePathOptions(tagPath));
   const records = useInfiniteQuery({
-    queryKey: ['notes', 'records', resolvedFilters],
-    enabled: filters.archiveScope === 'archived' || !filters.tagPath || tags.isSuccess,
+    queryKey: ['notes', 'records', filters],
     maxPages: 5,
     initialPageParam: { cursor: '', direction: 'older' },
     queryFn: ({ pageParam, signal }) =>
-      api.listNotes(resolvedFilters, pageParam.cursor, signal, pageParam.direction),
+      api.listNotes(filters, pageParam.cursor, signal, pageParam.direction),
     getNextPageParam: (last) =>
       last.nextCursor ? { cursor: last.nextCursor, direction: 'older' } : undefined,
     getPreviousPageParam: (first) =>
@@ -121,10 +153,9 @@ export function useNotes(filters: api.NoteFilters) {
             expectedOrderVersion?: number;
           }
         | { kind: 'merge'; source: string; target: string }
-        | { kind: 'order'; names: string[] },
+        | { kind: 'order'; names: string[]; scoped?: boolean },
     ) => {
-      const current = client.getQueryData<api.NoteTagsResult>(['notes', 'tags']);
-      if (!current) throw new Error('标签尚未加载，请稍后重试');
+      const current = await client.ensureQueryData(catalogOptions);
       const no = (name: string) => {
         const tag = current.tags.find((item) => item.name === name);
         if (!tag) throw new Error('标签已变化，请刷新后再试');
@@ -146,26 +177,34 @@ export function useNotes(filters: api.NoteFilters) {
           action.expectedOrderVersion ?? current.orderVersion,
           action.expectedRecordCount,
         );
-      return api.reorderTags(action.names.map(no), current.orderVersion);
+      const reordered = action.names.values();
+      const visible = new Set(action.names);
+      const order = action.scoped
+        ? current.tags.map(({ name }) =>
+            visible.has(name) ? (reordered.next().value ?? name) : name,
+          )
+        : action.names;
+      return api.reorderTags(order.map(no), current.orderVersion);
     },
     onMutate: async (action) => {
-      await client.cancelQueries({ queryKey: ['notes', 'tags'] });
-      const previous = client.getQueryData<api.NoteTagsResult>(['notes', 'tags']);
-      if (action.kind === 'order' && previous)
-        client.setQueryData(['notes', 'tags'], {
+      await client.cancelQueries({ queryKey: catalogKey });
+      const previous = client.getQueryData<api.NoteTagsResult>(catalogKey);
+      if (action.kind === 'order' && !action.scoped && previous)
+        client.setQueryData(catalogKey, {
           ...previous,
           tags: action.names.flatMap((name) => previous.tags.filter((tag) => tag.name === name)),
         });
       return { previous };
     },
     onError: (_error, _action, context) => {
-      if (context?.previous) client.setQueryData(['notes', 'tags'], context.previous);
+      if (context?.previous) client.setQueryData(catalogKey, context.previous);
     },
     onSettled: invalidate,
   });
   return {
     records,
     tags,
+    resolveArchivePath,
     periods,
     save,
     change,

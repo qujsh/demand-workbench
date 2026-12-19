@@ -176,8 +176,34 @@ export async function listNotes(
   );
   return { ...result, items: result.items.map(toNoteRecord) };
 }
-export function getTags(signal?: AbortSignal) {
-  return requestJson('/api/v1/notes/tags', apiResponseSchema(noteTagsSchema), { signal });
+export function getTags(signal?: AbortSignal, scope?: 'active' | 'catalog') {
+  return requestJson(
+    `/api/v1/notes/tags${scope ? `?scope=${scope}` : ''}`,
+    apiResponseSchema(noteTagsSchema),
+    { signal },
+  );
+}
+const archiveTagSchema = tagPathSchema.extend({
+  key: z.string(),
+  hasChildren: z.boolean(),
+  rule: z.string(),
+  tagNo: z.string().nullable(),
+});
+export type ArchiveTag = z.infer<typeof archiveTagSchema>;
+export type ArchiveTagFilter = {
+  parent?: string;
+  keyword?: string;
+  tagPath?: string;
+  registeredOnly?: string;
+};
+export function getArchiveTags(filters: ArchiveTagFilter, after: string, signal?: AbortSignal) {
+  return requestJson(
+    `/api/v1/notes/tags/archived?${query({ ...filters, after })}`,
+    apiResponseSchema(
+      z.object({ items: z.array(archiveTagSchema), nextCursor: z.string().nullable() }),
+    ),
+    { signal },
+  );
 }
 export function setTagArchived(input: { tagPath: string; archived: boolean }) {
   return post('tags/archive', z.object({ archived: z.boolean() }), input);
