@@ -87,9 +87,13 @@ class DeploymentError(ValueError):
     """Only controlled messages safe for Actions logs and reports."""
 
 
-def public_resource_error(url, reason):
+class PublicResourceTimeout(DeploymentError):
+    """A timeout while opening or reading a public resource."""
+
+
+def public_resource_error(url, reason, error_type=DeploymentError):
     path = quote(urlparse(url).path or "/", safe="/-._~")
-    return DeploymentError(f"公开资源 {path} 读取失败（{reason}）")
+    return error_type(f"公开资源 {path} 读取失败（{reason}）")
 
 
 def public_network_reason(error):
@@ -128,7 +132,20 @@ def fetch(url, html=False):
     except HTTPError as error:
         raise public_resource_error(url, f"HTTP {error.code}") from None
     except (OSError, HTTPException) as error:
-        raise public_resource_error(url, public_network_reason(error)) from None
+        cause = error.reason if isinstance(error, URLError) else error
+        error_type = PublicResourceTimeout if isinstance(cause, TimeoutError) else DeploymentError
+        raise public_resource_error(url, public_network_reason(error), error_type) from None
+
+
+def fetch_release_resource(url, html=False):
+    try:
+        return fetch(url, html=html)
+    except PublicResourceTimeout as error:
+        print(f"{error}，重试一次。", file=sys.stderr)
+    try:
+        return fetch(url, html=html)
+    except PublicResourceTimeout:
+        raise public_resource_error(url, "请求超时，已重试一次") from None
 
 
 class QiniuStorage:
@@ -188,7 +205,7 @@ def publish(config, storage, result, dist=Path("dist")):
         if config["restore"]:
             result["stage"] = "读取保留版本"
             entry = Path(temporary) / "index.html"
-            entry.write_bytes(fetch(origin + "/" + prefix + "index.html", html=True))
+            entry.write_bytes(fetch_release_resource(origin + "/" + prefix + "index.html", html=True))
         else:
             result["stage"] = "检查构建产物"
             entry = dist / "index.html"
@@ -213,11 +230,11 @@ def publish(config, storage, result, dist=Path("dist")):
         assets = entry_assets(content, sha)
         result["stage"] = "验证版本资源公开访问"
         entry_url = origin + "/" + prefix + "index.html"
-        if fetch(entry_url, html=True) != content:
+        if fetch_release_resource(entry_url, html=True) != content:
             raise public_resource_error(entry_url, "版本入口与构建内容不一致")
         for asset in assets:
             asset_url = origin + asset
-            data = fetch(asset_url)
+            data = fetch_release_resource(asset_url)
             relative = asset.removeprefix("/" + prefix)
             if not config["restore"] and data != (dist / relative).read_bytes():
                 raise public_resource_error(asset_url, "版本资源内容与构建内容不一致")
