@@ -155,7 +155,10 @@ export function useNotes(filters: api.NoteFilters) {
         | { kind: 'merge'; source: string; target: string }
         | { kind: 'order'; names: string[]; scoped?: boolean },
     ) => {
-      const current = await client.ensureQueryData(catalogOptions);
+      const current =
+        action.kind === 'delete' && action.expectedOrderVersion === undefined
+          ? await client.fetchQuery(catalogOptions)
+          : await client.ensureQueryData(catalogOptions);
       const no = (name: string) => {
         const tag = current.tags.find((item) => item.name === name);
         if (!tag) throw new Error('标签已变化，请刷新后再试');
