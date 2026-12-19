@@ -1,3 +1,4 @@
+from contextlib import nullcontext
 import importlib.util
 from pathlib import Path
 import tempfile
@@ -78,6 +79,43 @@ class PublishTest(unittest.TestCase):
             web.publish(self.config, self.storage, self.result, self.dist)
         self.assertFalse(self.result["entry_may_have_changed"])
         self.assertNotIn("index.html", [call.args[0] for call in self.storage.upload.call_args_list])
+
+    def test_public_asset_timeout_retries_once_before_switching_entry(self):
+        for outcome in ("success", "timeout", "http_error"):
+            with self.subTest(outcome=outcome):
+                self.storage.reset_mock()
+                self.result = dict(status="failed", entry_may_have_changed=False)
+                asset_reads = Mock(side_effect=[
+                    TimeoutError(),
+                    {
+                        "success": b"console.log('ok')",
+                        "timeout": TimeoutError(),
+                        "http_error": HTTPError("", 503, "", {}, None),
+                    }[outcome],
+                ])
+
+                def open_resource(request, timeout):
+                    url = request.full_url
+                    if url.endswith(".js") and outcome == "http_error":
+                        raise HTTPError(url, 503, "", {}, None)
+                    read = asset_reads if url.endswith(".js") else Mock(return_value=self.content)
+                    return nullcontext(SimpleNamespace(
+                        url=url, status=200, headers={"Content-Type": "text/html"}, read=read,
+                    ))
+
+                with patch.object(web, "urlopen", side_effect=open_resource) as urlopen:
+                    if outcome == "success":
+                        web.publish(self.config, self.storage, self.result, self.dist)
+                        self.assertEqual(self.result["status"], "success")
+                    else:
+                        reason = "请求超时，已重试一次" if outcome == "timeout" else "HTTP 503"
+                        with self.assertRaisesRegex(web.DeploymentError, reason):
+                            web.publish(self.config, self.storage, self.result, self.dist)
+                        self.assertFalse(self.result["entry_may_have_changed"])
+                        self.storage.refresh.assert_not_called()
+                    requests = [call.args[0].full_url for call in urlopen.call_args_list]
+                    self.assertEqual(sum(url.endswith(".js") for url in requests),
+                                     1 if outcome == "http_error" else 2)
 
     def test_public_read_reports_safe_path_and_error_category(self):
         path = f"/releases/{SHA}/assets/app.js"
