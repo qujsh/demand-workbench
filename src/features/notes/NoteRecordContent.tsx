@@ -1,5 +1,5 @@
-import { Image } from 'antd';
-import { Globe2, LockKeyhole } from 'lucide-react';
+import { Button, Image } from 'antd';
+import { Globe2, LockKeyhole, Send, X } from 'lucide-react';
 import type { NoteRecord } from './noteModels';
 import { recordDocument, documentImages } from './noteRichTextModel';
 import { RichTextView } from './noteRichText';
@@ -16,6 +16,8 @@ type Props = {
   onOpen: (record: NoteRecord) => void;
   onTag: (name: string) => void;
   onRetry: (record: NoteRecord) => void;
+  onChangeVisibility?: (record: NoteRecord, action: '公开提审' | '取消提审' | '不再公开') => void;
+  visibilityChanging?: boolean;
 };
 export function NoteRecordContent({
   record,
@@ -25,10 +27,23 @@ export function NoteRecordContent({
   onOpen,
   onTag,
   onRetry,
+  onChangeVisibility,
+  visibilityChanging = false,
 }: Props) {
   const images = [...new Set([...record.images, ...documentImages(record.document)])];
   const visibleImages = full ? images : images.slice(0, MAX_CARD_IMAGES);
   const remainingImages = Math.max(record.imageCount ?? 0, images.length) - visibleImages.length;
+  const reviewStatus = record.review?.status;
+  const visibilityAction =
+    record.visibility === 'public'
+      ? '不再公开'
+      : reviewStatus === 'queued' || reviewStatus === 'running'
+        ? '取消提审'
+        : reviewStatus === 'failed' ||
+            reviewStatus === 'rejected' ||
+            reviewStatus === 'review_required'
+          ? null
+          : '公开提审';
   const body = archiveDisplayBody(record, true);
   return (
     <>
@@ -92,6 +107,30 @@ export function NoteRecordContent({
               }}
             />
           )}
+          {onChangeVisibility &&
+            record.version &&
+            !record.draft &&
+            !record.deleted &&
+            visibilityAction && (
+              <Button
+                type="text"
+                size="small"
+                className="note-visibility-action"
+                icon={
+                  visibilityAction === '公开提审' ? (
+                    <Send size={14} />
+                  ) : visibilityAction === '取消提审' ? (
+                    <X size={14} />
+                  ) : (
+                    <LockKeyhole size={14} />
+                  )
+                }
+                disabled={visibilityChanging}
+                onClick={() => onChangeVisibility(record, visibilityAction)}
+              >
+                {visibilityAction}
+              </Button>
+            )}
           <span className="note-visibility">
             {record.visibility === 'private' ? <LockKeyhole size={12} /> : <Globe2 size={12} />}
             {record.visibility === 'private' ? '仅自己可见' : '公开笔记'}
