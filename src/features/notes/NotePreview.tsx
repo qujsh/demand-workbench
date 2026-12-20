@@ -10,10 +10,11 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import { archiveDisplayBody } from './noteArchiveDisplay';
 import { RichTextView } from './noteRichText';
 import { omitDuplicateFooterTags, recordDocument } from './noteRichTextModel';
+import { publicNoteLocationLabel } from './noteLocationDisplay';
 
 interface Props {
   record: NoteRecord;
-  location?: Pick<NoteLocation, 'name' | 'address'> | null;
+  location?: NoteLocation | null;
   images: string[];
   detail?: boolean;
   dedupeFooterTags?: boolean;
@@ -30,6 +31,7 @@ export function NotePreview({
   onOpenReference,
 }: Props) {
   const { user } = useAuth();
+  const locationLabel = publicNoteLocationLabel(location ?? null);
   const { track, active, go, handlers } = useNoteGalleryDrag(images.length);
   const [coverSize, setCoverSize] = useState<{ src: string; ratio: number }>();
   const galleryStyle =
@@ -213,10 +215,10 @@ export function NotePreview({
             ))}
           </section>
         )}
-        {location && (
-          <p className="note-preview-location" title={location.address || undefined}>
+        {locationLabel && (
+          <p className="note-preview-location">
             <MapPin size={15} aria-hidden="true" />
-            <span>{location.name}</span>
+            <span>{locationLabel}</span>
           </p>
         )}
         {status}

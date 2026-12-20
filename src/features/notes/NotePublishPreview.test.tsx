@@ -33,6 +33,7 @@ function show(
   detail = false,
   richDocument?: NoteRecord['document'],
   tags: string[] = [],
+  location?: NoteRecord['location'],
 ) {
   const onClose = vi.fn();
   render(
@@ -40,7 +41,7 @@ function show(
       value={{ user: { userNo: 'qa', nickname: '作者', status: 'active' }, logout: async () => {} }}
     >
       <NotePublishPreview
-        record={{ ...record, images, document: richDocument, tags }}
+        record={{ ...record, images, document: richDocument, tags, location }}
         onClose={onClose}
         detail={detail}
         dedupeFooterTags={tags.length > 0}
@@ -58,6 +59,24 @@ function show(
   );
   return onClose;
 }
+it.each([true, false])('桌面和手机按同一地点粒度显示（%s）', (showPlaceName) => {
+  const address = '浙江省杭州市上城区普德路53号远洋心里';
+  const label = showPlaceName ? '杭州 · 远洋心里' : '杭州';
+  show([], true, undefined, [], {
+    name: address,
+    address,
+    city: '杭州市',
+    placeName: '远洋心里',
+    showPlaceName,
+    poiId: '',
+    longitude: 120,
+    latitude: 30,
+  });
+  expect(desktop().getByText(label)).toBeTruthy();
+  expect(mobile().getByText(label)).toBeTruthy();
+  expect(screen.queryByText(address)).toBeNull();
+  expect(screen.queryByTitle(address)).toBeNull();
+});
 it('纯文字预览保留原文并允许返回编辑', () => {
   const onClose = show([]);
   expect(desktop().getByText(record.body)).toBeTruthy();
