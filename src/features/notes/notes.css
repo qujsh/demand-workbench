@@ -207,6 +207,7 @@
   justify-content: space-between;
   gap: 10px;
   margin-top: 18px;
+  cursor: default;
 }
 .note-record-tags {
   display: flex;
@@ -2104,8 +2105,12 @@
   gap: 4px;
   margin-left: auto;
 }
-.note-record-actions .ant-btn {
+.note-record-actions .ant-btn,
+.note-record-review .note-visibility-action {
   font-size: 12px;
+}
+.note-record-actions .ant-btn,
+.note-record-review .note-visibility-action:not(:disabled) {
   color: var(--muted);
 }
 .note-record-actions .ant-btn-dangerous {
@@ -2529,7 +2534,10 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px 12px;
+  gap: 6px 4px;
+}
+.note-record-review .note-visibility-action {
+  padding-inline: 4px;
 }
 .note-review-status,
 .note-review-status > span {

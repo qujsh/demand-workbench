@@ -339,6 +339,22 @@ export function changeRecord(record: NoteRecord, restore: boolean) {
     { expectedVersion: record.version },
   );
 }
+export function changeNoteVisibility({
+  record,
+  visibility,
+}: {
+  record: NoteRecord;
+  visibility: 'PUBLIC' | 'PRIVATE';
+}) {
+  return requestJson(
+    `/api/v1/b/notes/records/visibility?${query({ recordNo: record.id })}`,
+    apiResponseSchema(z.object({ recordNo: z.string(), version: z.number() })),
+    {
+      method: 'POST',
+      body: JSON.stringify({ expectedVersion: record.version, visibility }),
+    },
+  );
+}
 export function addTag(name: string, expectedOrderVersion: number) {
   return post(
     'tags/create',

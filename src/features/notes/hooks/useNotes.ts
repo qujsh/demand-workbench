@@ -108,6 +108,10 @@ export function useNotes(filters: api.NoteFilters) {
     mutationFn: api.retryNoteReview,
     onSuccess: invalidate,
   });
+  const changeVisibility = useMutation({
+    mutationFn: api.changeNoteVisibility,
+    onSettled: invalidate,
+  });
   const tags = useQuery({
     queryKey: ['notes', 'tags'],
     queryFn: ({ signal }) => api.getTags(signal, 'active'),
@@ -237,5 +241,6 @@ export function useNotes(filters: api.NoteFilters) {
     retryMerge,
     reviews,
     retryReview,
+    changeVisibility,
   };
 }

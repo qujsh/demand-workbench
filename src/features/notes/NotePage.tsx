@@ -345,12 +345,40 @@ export default function NotePage() {
         : status === 'TRASH'
           ? '回收站是空的'
           : '这里还没有记录';
+  function confirmVisibility(
+    record: NoteRecord,
+    action: '公开提审' | '取消提审' | '不再公开',
+  ) {
+    const visibility = action === '公开提审' ? 'PUBLIC' : 'PRIVATE';
+    const confirmation = {
+      公开提审: '提交当前已保存的正式版本。审核通过后，读者可以在公开页面查看。',
+      取消提审: '取消当前公开审核，笔记保持仅自己可见。',
+      不再公开: '笔记将转为仅自己可见，并从公开列表下架。',
+    };
+    modal.confirm({
+      title: `${action}？`,
+      content: confirmation[action],
+      okText: action,
+      cancelText: '返回',
+      onOk: async () => {
+        try {
+          await data.changeVisibility.mutateAsync({ record, visibility });
+          void message.success(visibility === 'PUBLIC' ? '已提交公开审核' : '已设为仅自己可见');
+        } catch (error) {
+          reportError(error);
+          throw error;
+        }
+      },
+    });
+  }
   const content = (record: NoteRecord, full = false) => (
     <NoteRecordContent
       record={record}
       full={full}
       retrying={data.retryReview.isPending}
       canRetry={access.can('notes.edit')}
+      onChangeVisibility={access.can('notes.edit') ? confirmVisibility : undefined}
+      visibilityChanging={data.changeVisibility.isPending}
       onOpen={(value) => {
         void openRecord(value);
       }}
@@ -669,7 +697,7 @@ export default function NotePage() {
                         onClick={(event) => {
                           if (
                             !(event.target instanceof Element) ||
-                            event.target.closest('button,a,.ant-image') ||
+                            event.target.closest('button,a,.ant-image,.note-record-bottom') ||
                             window.getSelection()?.toString()
                           )
                             return;
