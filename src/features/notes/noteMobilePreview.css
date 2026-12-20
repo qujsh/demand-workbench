@@ -74,7 +74,29 @@
 }
 .note-mobile-phone .note-publish-gallery {
   height: auto;
-  aspect-ratio: 1;
+}
+.note-mobile-phone .note-publish-gallery-stage {
+  height: auto;
+  aspect-ratio: var(--note-cover-ratio, 1);
+  max-height: 68dvh;
+}
+.note-mobile-phone .note-publish-track {
+  position: absolute;
+  inset: 0;
+}
+.note-mobile-phone .note-publish-dots {
+  position: static;
+  justify-content: center;
+  max-width: none;
+  transform: none;
+  background: var(--surface, white);
+}
+.note-mobile-phone .note-publish-dots button span {
+  background: #c8cbd0;
+  box-shadow: none;
+}
+.note-mobile-phone .note-publish-dots button[aria-current] span {
+  background: #ff2442;
 }
 .note-mobile-phone .note-publish-reading {
   padding: 20px 14px 12px;
@@ -193,9 +215,24 @@
   font-size: 11px;
   color: var(--muted);
 }
-@media (max-width: 1050px) {
+.note-preview-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.note-preview-heading-actions .note-preview-phone-toggle {
+  display: none;
+}
+@media (max-width: 1200px) {
   .note-preview-workspace {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .note-preview-heading-actions .note-preview-phone-toggle {
+    display: inline-flex;
+  }
+  .note-preview-workspace:not([data-phone-preview]) > .note-mobile-preview,
+  .note-preview-workspace[data-phone-preview] > .note-preview-desktop {
+    display: none;
   }
   .note-preview-workspace > .note-preview-desktop {
     padding: 0;
@@ -204,12 +241,7 @@
     padding: 24px 20px;
   }
   .note-mobile-preview::before {
-    top: 0;
-    bottom: auto;
-    left: 24px;
-    right: 24px;
-    width: auto;
-    height: 1px;
+    display: none;
   }
   .note-mobile-preview > * {
     max-width: 100%;
@@ -235,12 +267,33 @@
   font-weight: 600;
 }
 .note-preview-workspace > .note-preview-desktop > .note-publish-note {
-  height: min(760px, calc(100dvh - 104px));
+  --note-preview-height: min(760px, calc(100dvh - 104px));
+  height: var(--note-preview-height);
   max-height: calc(100dvh - 104px);
+}
+@media (min-width: 701px) {
+  .note-preview-workspace > .note-preview-desktop > .note-publish-note-media {
+    --note-gallery-column: min(
+      calc(var(--note-preview-height) * var(--note-cover-ratio, 0.75)),
+      calc(100% - 300px)
+    );
+  }
 }
 @media (max-width: 700px) {
   .note-preview-workspace > .note-preview-desktop > .note-publish-note-media {
     height: auto;
     overflow-y: auto;
+  }
+  .note-preview-desktop .note-publish-gallery {
+    height: auto;
+  }
+  .note-preview-desktop .note-publish-gallery-stage {
+    height: auto;
+    aspect-ratio: var(--note-cover-ratio, 1);
+    max-height: 68dvh;
+  }
+  .note-preview-desktop .note-publish-track {
+    position: absolute;
+    inset: 0;
   }
 }

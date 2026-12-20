@@ -313,22 +313,19 @@ export function NoteEditor({
     setFailedImages((current) => current.filter((file) => !selected.includes(file)));
     setReadingImages(true);
     try {
-      const results = await Promise.allSettled(selected.map((file) => uploadNoteImage(file)));
-      const added = results.flatMap((result) => {
-        if (result.status !== 'fulfilled') return [];
-        imageNumbers.current.set(result.value.src, result.value.mediaNo);
-        return [result.value.src];
-      });
-      setFailedImages((current) => [
-        ...current,
-        ...selected.filter((_, index) => results[index].status === 'rejected'),
-      ]);
-      const failed = results.find((result) => result.status === 'rejected');
-      if (failed?.status === 'rejected')
-        void message.error(
-          failed.reason instanceof Error ? failed.reason.message : '部分图片上传失败，请重试',
-        );
-      setImages((current) => [...current, ...added].slice(0, 9));
+      let failureMessage: string | undefined;
+      for (const file of selected) {
+        try {
+          const image = await uploadNoteImage(file);
+          imageNumbers.current.set(image.src, image.mediaNo);
+          setImages((current) => [...current, image.src]);
+        } catch (error) {
+          failureMessage ??= error instanceof Error ? error.message : '部分图片上传失败，请重试';
+          setFailedImages((current) => [...current, file]);
+        }
+        setPendingImages((current) => current.slice(1));
+      }
+      if (failureMessage) void message.error(failureMessage);
     } finally {
       uploadingImages.current = false;
       setPendingImages([]);
@@ -552,48 +549,16 @@ export function NoteEditor({
                 <small>可拖动排序 · 首图为封面 · 支持粘贴截图（⌘V / Ctrl+V）</small>
               </header>
               <div className="note-picture-grid">
-                {images.length < 9 && (
-                  <Button
-                    className="note-picture-add"
-                    type="text"
-                    aria-label="批量添加图片"
-                    disabled={readingImages || saving}
-                    onClick={() => fileInput.current?.click()}
-                  >
-                    <Plus size={24} />
-                    <span>{readingImages ? '上传中…' : '添加图片'}</span>
-                  </Button>
-                )}
-                {pendingImages.map((file, index) => (
-                  <div className="note-picture-upload" role="status" key={`pending-${index}`}>
-                    <Spin size="small" />
-                    <span>上传中…</span>
-                    <small title={file.name}>{file.name}</small>
-                  </div>
-                ))}
-                {failedImages.map((file, index) => (
-                  <div className="note-picture-upload" role="status" key={`failed-${index}`}>
-                    <span>上传失败</span>
-                    <small title={file.name}>{file.name}</small>
-                    <Button
-                      size="small"
-                      disabled={readingImages || saving}
-                      onClick={() => void addImages([file])}
-                    >
-                      重试
-                    </Button>
-                    <Button
-                      type="text"
-                      size="small"
-                      disabled={readingImages || saving}
-                      onClick={() =>
-                        setFailedImages((current) => current.filter((item) => item !== file))
-                      }
-                    >
-                      移除
-                    </Button>
-                  </div>
-                ))}
+                <Button
+                  className="note-picture-add"
+                  type="text"
+                  aria-label="批量添加图片"
+                  disabled={readingImages || saving || images.length >= 9}
+                  onClick={() => fileInput.current?.click()}
+                >
+                  <Plus size={24} />
+                  <span>{images.length >= 9 ? '已达上限' : '添加图片'}</span>
+                </Button>
                 {images.map((src, i) => (
                   <div
                     className={`note-picture-tile${draggedImage === src ? ' note-picture-dragging' : ''}${imageDropTarget === src && draggedImage !== src ? ' note-picture-drop-target' : ''}`}
@@ -659,6 +624,36 @@ export function NoteEditor({
                         setImages((current) => current.filter((_, index) => index !== i))
                       }
                     />
+                  </div>
+                ))}
+                {pendingImages.map((file, index) => (
+                  <div className="note-picture-upload" role="status" key={`pending-${index}`}>
+                    <Spin size="small" />
+                    <span>上传中…</span>
+                    <small title={file.name}>{file.name}</small>
+                  </div>
+                ))}
+                {failedImages.map((file, index) => (
+                  <div className="note-picture-upload" role="status" key={`failed-${index}`}>
+                    <span>上传失败</span>
+                    <small title={file.name}>{file.name}</small>
+                    <Button
+                      size="small"
+                      disabled={readingImages || saving}
+                      onClick={() => void addImages([file])}
+                    >
+                      重试
+                    </Button>
+                    <Button
+                      type="text"
+                      size="small"
+                      disabled={readingImages || saving}
+                      onClick={() =>
+                        setFailedImages((current) => current.filter((item) => item !== file))
+                      }
+                    >
+                      移除
+                    </Button>
                   </div>
                 ))}
               </div>

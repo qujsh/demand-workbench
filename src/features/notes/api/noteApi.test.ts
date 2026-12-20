@@ -11,6 +11,7 @@ import {
   retryTagMergeTask,
   getNoteReviews,
   retryNoteReview,
+  uploadNoteImage,
 } from './noteApi';
 
 const envelope = (msg: unknown) => ({ success: true, msg, errorCode: '', errorMsg: '' });
@@ -54,6 +55,74 @@ const detail = {
   },
 };
 afterEach(() => vi.unstubAllGlobals());
+it('七牛回调失败时用原媒体编号补确认', async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json(
+        envelope({
+          mediaNo: 'MEDIA-one',
+          token: 'test',
+          key: 'image',
+          uploadUrl: 'https://example.test/upload',
+        }),
+      ),
+    )
+    .mockResolvedValueOnce(Response.json({ error: 'callback failed' }, { status: 579 }))
+    .mockResolvedValueOnce(
+      Response.json(
+        envelope({
+          mediaNo: 'MEDIA-one',
+          contentUrl: '/image',
+          mimeType: 'image/png',
+          size: 1,
+        }),
+      ),
+    );
+  vi.stubGlobal('fetch', fetch);
+  const result = await uploadNoteImage(new File(['x'], 'image.png', { type: 'image/png' }));
+  expect(result.mediaNo).toBe('MEDIA-one');
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(fetch.mock.calls[2][0]).toContain('media/complete?mediaNo=MEDIA-one');
+});
+it('核验暂时不可用时沿用同一个媒体编号重试，不重新上传', async () => {
+  vi.useFakeTimers();
+  try {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json(
+          envelope({
+            mediaNo: 'MEDIA-one',
+            token: 'test',
+            key: 'image',
+            uploadUrl: 'https://example.test/upload',
+          }),
+        ),
+      )
+      .mockResolvedValueOnce(Response.json({ key: 'image' }))
+      .mockResolvedValueOnce(Response.json({ errorCode: 'S048105013' }, { status: 503 }))
+      .mockResolvedValueOnce(
+        Response.json(
+          envelope({
+            mediaNo: 'MEDIA-one',
+            contentUrl: '/image',
+            mimeType: 'image/png',
+            size: 1,
+          }),
+        ),
+      );
+    vi.stubGlobal('fetch', fetch);
+    const result = uploadNoteImage(new File(['x'], 'image.png', { type: 'image/png' }));
+    await vi.advanceTimersByTimeAsync(750);
+    expect((await result).mediaNo).toBe('MEDIA-one');
+    expect(fetch).toHaveBeenCalledTimes(4);
+    expect(fetch.mock.calls[2][0]).toContain('media/complete?mediaNo=MEDIA-one');
+    expect(fetch.mock.calls[3][0]).toBe(fetch.mock.calls[2][0]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
 describe('笔记API持久化边界', () => {
   it('查看保留正式内容，编辑恢复独立草稿和媒体编号', async () => {
     vi.stubGlobal(
@@ -101,6 +170,52 @@ describe('笔记API持久化边界', () => {
     expect(body.record.referenceNos).toEqual(['SHARE-source']);
     expect(body.record.tags).toBeUndefined();
     expect(body.record.images).toBeUndefined();
+  });
+  it('保存嵌套有序列表时保留起始编号和内容，移除默认编号样式属性', async () => {
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) =>
+      Response.json(
+        envelope({ recordNo: 'SHARE-one', version: 1, status: 'SAVED', draftVersion: null }),
+      ),
+    );
+    vi.stubGlobal('fetch', fetch);
+    const nestedList = {
+      type: 'orderedList',
+      attrs: { start: 3, type: null },
+      content: [{ type: 'listItem', content: document.content }],
+    };
+    const outerList = {
+      type: 'orderedList',
+      attrs: { start: 1, type: null },
+      content: [{ type: 'listItem', content: [...document.content, nestedList] }],
+    };
+    await saveNote({
+      id: 'new-note',
+      title: '列表',
+      body: '新内容',
+      date: '2020-05-01T09:00',
+      tags: [],
+      visibility: 'private',
+      images: [],
+      document: { type: 'doc', content: [outerList] },
+    });
+    const sent = JSON.parse(String(fetch.mock.calls[0][1]?.body)).record.document;
+    expect(sent).toEqual({
+      type: 'doc',
+      content: [
+        {
+          ...outerList,
+          attrs: { start: 1 },
+          content: [
+            {
+              type: 'listItem',
+              content: [...document.content, { ...nestedList, attrs: { start: 3 } }],
+            },
+          ],
+        },
+      ],
+    });
+    expect(outerList.attrs).toEqual({ start: 1, type: null });
+    expect(nestedList.attrs).toEqual({ start: 3, type: null });
   });
   it('地点随正式内容和编辑草稿分别恢复，保存时允许清除', async () => {
     const location = {

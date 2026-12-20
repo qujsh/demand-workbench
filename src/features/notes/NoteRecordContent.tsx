@@ -6,6 +6,8 @@ import { RichTextView } from './noteRichText';
 import { NoteReviewStatus } from './NoteReviewStatus';
 import { archiveDisplayBody } from './noteArchiveDisplay';
 
+const MAX_CARD_IMAGES = 5;
+
 type Props = {
   record: NoteRecord;
   full?: boolean;
@@ -25,6 +27,8 @@ export function NoteRecordContent({
   onRetry,
 }: Props) {
   const images = [...new Set([...record.images, ...documentImages(record.document)])];
+  const visibleImages = full ? images : images.slice(0, MAX_CARD_IMAGES);
+  const remainingImages = Math.max(record.imageCount ?? 0, images.length) - visibleImages.length;
   const body = archiveDisplayBody(record, true);
   return (
     <>
@@ -36,20 +40,28 @@ export function NoteRecordContent({
         )}
       </div>
       {images.length > 0 && (
-        <div className="note-record-images">
+        <div className={full ? 'note-record-images' : 'note-record-images note-record-images-card'}>
           <Image.PreviewGroup items={images}>
-            {(full ? images : images.slice(0, 3)).map((src, i) => (
+            {visibleImages.map((src, i) => (
               <div className="note-record-thumbnail" key={src}>
-                <Image src={src} alt={`${record.title} 图片 ${i + 1}`} height={full ? 240 : 108} />
-                {!full && i === 2 && (record.imageCount ?? images.length) > 3 && (
-                  <span
+                <Image
+                  src={src}
+                  alt={`${record.title} 图片 ${i + 1}`}
+                  height={full ? 240 : '100%'}
+                  styles={full ? undefined : { cover: { display: 'none' } }}
+                  loading={full ? undefined : 'lazy'}
+                />
+                {!full && i === visibleImages.length - 1 && remainingImages > 0 && (
+                  <button
+                    type="button"
                     className="note-image-more"
+                    aria-label={`查看剩余 ${remainingImages} 张图片`}
                     onClick={() => {
                       onOpen(record);
                     }}
                   >
-                    +{(record.imageCount ?? images.length) - 3}
-                  </span>
+                    +{remainingImages}
+                  </button>
                 )}
               </div>
             ))}
