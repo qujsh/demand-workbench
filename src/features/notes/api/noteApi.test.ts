@@ -102,6 +102,52 @@ describe('笔记API持久化边界', () => {
     expect(body.record.tags).toBeUndefined();
     expect(body.record.images).toBeUndefined();
   });
+  it('保存嵌套有序列表时保留起始编号和内容，移除默认编号样式属性', async () => {
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) =>
+      Response.json(
+        envelope({ recordNo: 'SHARE-one', version: 1, status: 'SAVED', draftVersion: null }),
+      ),
+    );
+    vi.stubGlobal('fetch', fetch);
+    const nestedList = {
+      type: 'orderedList',
+      attrs: { start: 3, type: null },
+      content: [{ type: 'listItem', content: document.content }],
+    };
+    const outerList = {
+      type: 'orderedList',
+      attrs: { start: 1, type: null },
+      content: [{ type: 'listItem', content: [...document.content, nestedList] }],
+    };
+    await saveNote({
+      id: 'new-note',
+      title: '列表',
+      body: '新内容',
+      date: '2020-05-01T09:00',
+      tags: [],
+      visibility: 'private',
+      images: [],
+      document: { type: 'doc', content: [outerList] },
+    });
+    const sent = JSON.parse(String(fetch.mock.calls[0][1]?.body)).record.document;
+    expect(sent).toEqual({
+      type: 'doc',
+      content: [
+        {
+          ...outerList,
+          attrs: { start: 1 },
+          content: [
+            {
+              type: 'listItem',
+              content: [...document.content, { ...nestedList, attrs: { start: 3 } }],
+            },
+          ],
+        },
+      ],
+    });
+    expect(outerList.attrs).toEqual({ start: 1, type: null });
+    expect(nestedList.attrs).toEqual({ start: 3, type: null });
+  });
   it('地点随正式内容和编辑草稿分别恢复，保存时允许清除', async () => {
     const location = {
       name: '西湖',

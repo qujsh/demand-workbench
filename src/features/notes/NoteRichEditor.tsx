@@ -76,7 +76,7 @@ export function NoteRichEditor({
       },
     }),
   );
-  const [tagIndex, setTagIndex] = useState(0);
+  const [selectedTag, setSelectedTag] = useState<{ key: string; name: string } | null>(null);
   const [dismissedTag, setDismissedTag] = useState<string | null>(null);
   const [composing, setComposing] = useState(false);
   const [highlightOpen, setHighlightOpen] = useState(false);
@@ -102,6 +102,12 @@ export function NoteRichEditor({
     ],
     content: initial,
     shouldRerenderOnTransaction: true,
+    onTransaction: ({ editor }) => {
+      const { $from, empty } = editor.state.selection;
+      const trigger = empty ? activeTag($from.parent.textContent, $from.parentOffset) : null;
+      const key = trigger ? `${$from.start() + trigger.from}:${trigger.query}` : '';
+      setSelectedTag((current) => (current?.key === key ? current : null));
+    },
     editorProps: {
       attributes: {
         class: 'note-rich-content',
@@ -122,47 +128,47 @@ export function NoteRichEditor({
       handleKeyDown: (view, event) => {
         if (locked.current) return false;
         if (event.isComposing || view.composing || event.keyCode === 229) return false;
-        if (!['Escape', 'ArrowDown', 'ArrowUp', 'Tab', 'Enter'].includes(event.key)) return false;
+        if (!['Escape', 'ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return false;
         const { $from, empty } = view.state.selection;
         const trigger = empty ? activeTag($from.parent.textContent, $from.parentOffset) : null;
-        if (!trigger) return false;
+        if (!trigger?.query) return false;
         const key = `${$from.start() + trigger.from}:${trigger.query}`;
+        if (dismissedTag === key) return false;
+        const options = matchingTags(tags, trigger.query);
+        if (!options.length) return false;
+        const index =
+          options.length === 1
+            ? 0
+            : options.indexOf(selectedTag?.key === key ? selectedTag.name : '');
         if (event.key === 'Escape') {
           setDismissedTag(key);
+          setSelectedTag(null);
           event.preventDefault();
           event.stopPropagation();
           return true;
         }
-        if (dismissedTag === key) return false;
-        const candidates = matchingTags(tags, trigger.query);
-        const create =
-          trigger.query &&
-          !tags.some((tag) => tag.toLocaleLowerCase() === trigger.query.toLocaleLowerCase())
-            ? trigger.query
-            : null;
-        const options = [
-          ...candidates,
-          ...(create && !candidates.includes(create) ? [create] : []),
-        ];
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-          if (!options.length) return false;
           event.preventDefault();
-          setTagIndex(
-            (current) =>
-              (current + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length,
-          );
+          const direction = event.key === 'ArrowDown' ? 1 : -1;
+          const next =
+            index < 0
+              ? direction === 1
+                ? 0
+                : options.length - 1
+              : (index + direction + options.length) % options.length;
+          setSelectedTag({ key, name: options[next] });
           return true;
         }
-        if ((event.key === 'Tab' || event.key === 'Enter') && options.length) {
+        if (event.key === 'Enter' && index >= 0) {
           event.preventDefault();
           view.dispatch(
             view.state.tr.insertText(
-              `#${options[tagIndex % options.length]} `,
+              `#${options[index]} `,
               $from.start() + trigger.from,
               $from.start() + trigger.to,
             ),
           );
-          setTagIndex(0);
+          setSelectedTag(null);
           return true;
         }
         return false;
@@ -196,7 +202,7 @@ export function NoteRichEditor({
         const start = trigger ? $from.start() + trigger.from : from;
         const prefix = !trigger && before && !/\s$/.test(before) ? ' ' : '';
         editor.chain().focus().insertContentAt({ from: start, to }, `${prefix}#${name} `).run();
-        setTagIndex(0);
+        setSelectedTag(null);
         setDismissedTag(null);
       },
       getSnapshot: () => ({
@@ -211,19 +217,24 @@ export function NoteRichEditor({
   const { $from, empty } = editor.state.selection;
   const trigger = empty ? activeTag($from.parent.textContent, $from.parentOffset) : null;
   const triggerKey = trigger ? `${$from.start() + trigger.from}:${trigger.query}` : '';
-  const tagOptions = trigger ? matchingTags(tags, trigger.query) : [];
-  const createTag =
-    trigger?.query &&
-    !tags.some((tag) => tag.toLocaleLowerCase() === trigger.query.toLocaleLowerCase())
-      ? trigger.query
-      : null;
-  const options = [
-    ...tagOptions,
-    ...(createTag && !tagOptions.includes(createTag) ? [createTag] : []),
-  ];
+  const options = trigger?.query ? matchingTags(tags, trigger.query) : [];
+  const highlightedTag =
+    options.length === 1
+      ? options[0]
+      : selectedTag?.key === triggerKey
+        ? selectedTag.name
+        : undefined;
   const showTags =
-    !tagsLocked && trigger && dismissedTag !== triggerKey && !composing && editor.isFocused;
+    !tagsLocked &&
+    options.length > 0 &&
+    dismissedTag !== triggerKey &&
+    !composing &&
+    editor.isFocused;
   const coords = showTags ? editor.view.coordsAtPos(editor.state.selection.from) : null;
+  const gap = 12;
+  const spaceBelow = coords ? window.innerHeight - coords.bottom - gap * 2 : 0;
+  const spaceAbove = coords ? coords.top - gap * 2 : 0;
+  const placeAbove = spaceBelow < 280 && spaceAbove > spaceBelow;
   const selectTag = (name: string) => {
     if (!trigger) return;
     editor
@@ -234,7 +245,7 @@ export function NoteRichEditor({
         { type: 'text', text: ' ' },
       ])
       .run();
-    setTagIndex(0);
+    setSelectedTag(null);
   };
   const actions = [
     {
@@ -307,7 +318,7 @@ export function NoteRichEditor({
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
               setDismissedTag(null);
-              setTagIndex(0);
+              setSelectedTag(null);
               const before = editor.state.selection.$from.parent.textContent.slice(
                 0,
                 editor.state.selection.$from.parentOffset,
@@ -431,30 +442,29 @@ export function NoteRichEditor({
           role="listbox"
           aria-label="我的标签候选"
           style={{
-            left: Math.max(12, Math.min(coords.left, window.innerWidth - 272)),
-            top: Math.max(12, Math.min(coords.bottom + 6, window.innerHeight - 300)),
+            left: Math.max(gap, Math.min(coords.left, window.innerWidth - 260 - gap)),
+            ...(placeAbove
+              ? { bottom: window.innerHeight - coords.top + gap }
+              : { top: coords.bottom + gap }),
+            maxHeight: Math.max(0, Math.min(280, placeAbove ? spaceAbove : spaceBelow)),
           }}
         >
-          <header>我的标签</header>
-          {options.length ? (
-            options.map((name, index) => (
-              <button
-                type="button"
-                role="option"
-                aria-selected={index === tagIndex % options.length}
-                key={name}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => selectTag(name)}
-              >
-                <Hash size={14} />
-                <span>{name}</span>
-                {name === createTag && <small>新建</small>}
-              </button>
-            ))
-          ) : (
-            <p>继续输入以创建新标签</p>
-          )}
-          <footer>↑↓ 选择 · 回车确认 · 空格保留输入</footer>
+          <header>匹配的标签</header>
+          {options.map((name) => (
+            <button
+              type="button"
+              role="option"
+              aria-selected={highlightedTag === name}
+              tabIndex={-1}
+              key={name}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => selectTag(name)}
+            >
+              <Hash size={14} />
+              <span>{name}</span>
+            </button>
+          ))}
+          <footer>{options.length === 1 ? '回车确认' : '↑↓ 选择后按回车'} · 空格保留输入</footer>
         </div>
       )}
       <div className="note-rich-caption">

@@ -619,46 +619,54 @@
   overflow-wrap: anywhere;
 }
 .note-rich-content p,
-.note-record-body p {
+:is(.note-record-body, .note-publish-body) p {
   margin: 0 0 14px;
   min-height: 1em;
 }
 .note-rich-content p:last-child,
-.note-record-body p:last-child {
+:is(.note-record-body, .note-publish-body) p:last-child {
   margin-bottom: 0;
 }
 .note-rich-content ul,
-.note-record-body ul {
+:is(.note-record-body, .note-publish-body) ul {
   list-style: disc;
   padding-left: 24px;
   margin: 12px 0;
 }
 .note-rich-content ol,
-.note-record-body ol {
+:is(.note-record-body, .note-publish-body) ol {
   list-style: decimal;
   padding-left: 24px;
   margin: 12px 0;
 }
 .note-rich-content li p,
-.note-record-body li p {
+:is(.note-record-body, .note-publish-body) li p {
   margin-bottom: 4px;
 }
 .note-rich-content em,
-.note-record-body em {
+:is(.note-record-body, .note-publish-body) em {
   font-synthesis: style;
   font-style: italic;
 }
 .note-rich-content strong,
-.note-record-body strong {
+:is(.note-record-body, .note-publish-body) strong {
   font-weight: 600;
 }
-.note-rich-content a,
-.note-record-body a {
+:is(.note-rich-content, .note-record-body, .note-publish-body) a {
   color: var(--blue);
-  text-decoration: underline;
+  text-decoration: none;
+  text-underline-offset: 0.15em;
+}
+:is(.note-rich-content, .note-record-body, .note-publish-body) a:is(:hover, :focus-visible) {
+  text-decoration-line: underline;
+}
+:is(.note-rich-content, .note-record-body, .note-publish-body) a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 .note-rich-content img,
-.note-record-body img {
+:is(.note-record-body, .note-publish-body) img {
   max-width: 100%;
   max-height: 320px;
   object-fit: contain;
@@ -949,14 +957,14 @@
   }
 }
 .note-rich-content,
-.note-record-body,
+:is(.note-record-body, .note-publish-body),
 .note-highlight-picker {
   --highlight-yellow: #fff1b8;
   --highlight-green: #d9f2d9;
   --highlight-blue: #d6eaff;
 }
 .note-rich-content mark,
-.note-record-body mark {
+:is(.note-record-body, .note-publish-body) mark {
   color: inherit;
   border-radius: 2px;
   padding: 1px 0;
@@ -964,17 +972,17 @@
   -webkit-box-decoration-break: clone;
 }
 .note-rich-content [data-highlight='yellow'],
-.note-record-body [data-highlight='yellow'],
+:is(.note-record-body, .note-publish-body) [data-highlight='yellow'],
 .note-highlight-picker [data-highlight='yellow'] {
   background-color: var(--highlight-yellow);
 }
 .note-rich-content [data-highlight='green'],
-.note-record-body [data-highlight='green'],
+:is(.note-record-body, .note-publish-body) [data-highlight='green'],
 .note-highlight-picker [data-highlight='green'] {
   background-color: var(--highlight-green);
 }
 .note-rich-content [data-highlight='blue'],
-.note-record-body [data-highlight='blue'],
+:is(.note-record-body, .note-publish-body) [data-highlight='blue'],
 .note-highlight-picker [data-highlight='blue'] {
   background-color: var(--highlight-blue);
 }
@@ -1040,29 +1048,29 @@
   --highlight-gray: #eceef1;
 }
 .note-rich-content,
-.note-record-body {
+:is(.note-record-body, .note-publish-body) {
   --highlight-red: #fde2e2;
   --highlight-orange: #ffe8cc;
   --highlight-purple: #ebddff;
   --highlight-gray: #eceef1;
 }
 .note-rich-content [data-highlight='red'],
-.note-record-body [data-highlight='red'],
+:is(.note-record-body, .note-publish-body) [data-highlight='red'],
 .note-highlight-picker [data-highlight='red'] {
   background-color: var(--highlight-red);
 }
 .note-rich-content [data-highlight='orange'],
-.note-record-body [data-highlight='orange'],
+:is(.note-record-body, .note-publish-body) [data-highlight='orange'],
 .note-highlight-picker [data-highlight='orange'] {
   background-color: var(--highlight-orange);
 }
 .note-rich-content [data-highlight='purple'],
-.note-record-body [data-highlight='purple'],
+:is(.note-record-body, .note-publish-body) [data-highlight='purple'],
 .note-highlight-picker [data-highlight='purple'] {
   background-color: var(--highlight-purple);
 }
 .note-rich-content [data-highlight='gray'],
-.note-record-body [data-highlight='gray'],
+:is(.note-record-body, .note-publish-body) [data-highlight='gray'],
 .note-highlight-picker [data-highlight='gray'] {
   background-color: var(--highlight-gray);
 }
@@ -1076,6 +1084,7 @@
   position: fixed;
   z-index: 1200;
   width: 260px;
+  max-width: calc(100vw - 24px);
   max-height: 280px;
   overflow-y: auto;
   border: 1px solid var(--border);
@@ -1106,12 +1115,6 @@
   background: var(--blue-soft);
   color: var(--blue);
 }
-.note-tag-suggestions small {
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--muted);
-}
-.note-tag-suggestions p,
 .note-tag-suggestions footer {
   padding: 8px 9px;
   color: var(--muted);
@@ -1471,6 +1474,10 @@
   object-fit: cover;
   object-position: center top;
   border-radius: 4px;
+}
+.note-record-body:not(.full) + .note-record-images .note-record-thumbnail img {
+  object-fit: contain;
+  object-position: center;
 }
 .note-image-more {
   position: absolute;
@@ -2540,6 +2547,13 @@
   white-space: nowrap;
 }
 
+@media (max-width: 600px) {
+  .note-picture-upload {
+    width: 76px;
+    min-height: 76px;
+  }
+}
+
 .note-editor-footer-settings {
   align-items: center;
 }
@@ -2556,7 +2570,7 @@
 }
 .note-publish-note-media {
   display: grid;
-  grid-template-columns: 1.65fr 1fr;
+  grid-template-columns: var(--note-gallery-column, 1.65fr) minmax(0, 1fr);
   height: min(760px, 88dvh);
   overflow: hidden;
 }
@@ -2565,6 +2579,10 @@
   background: var(--note-gallery-background, #f0f1f3);
   min-width: 0;
   min-height: 0;
+}
+.note-publish-gallery-stage {
+  position: relative;
+  height: 100%;
 }
 .note-publish-track {
   display: flex;
@@ -2626,9 +2644,6 @@
     opacity: 1;
     transform: translate(0, -50%);
   }
-  .note-publish-gallery .note-publish-counter {
-    opacity: 1;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .note-publish-gallery .note-publish-previous,
@@ -2637,9 +2652,7 @@
   }
 }
 .note-publish-counter {
-  opacity: 0;
   pointer-events: none;
-  transition: opacity 300ms;
   position: absolute;
   bottom: 18px;
   left: 50%;
@@ -2752,9 +2765,6 @@
   left: auto;
   transform: none;
 }
-.note-publish-gallery:is(:hover, :focus-within) .note-publish-counter {
-  opacity: 1;
-}
 .note-publish-dots {
   position: absolute;
   bottom: 8px;
@@ -2789,11 +2799,6 @@
   transform: scale(1.3);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .note-publish-counter {
-    transition: none;
-  }
-}
 .note-publish-mode-bar {
   display: flex;
   align-items: center;

@@ -552,48 +552,16 @@ export function NoteEditor({
                 <small>可拖动排序 · 首图为封面 · 支持粘贴截图（⌘V / Ctrl+V）</small>
               </header>
               <div className="note-picture-grid">
-                {images.length < 9 && (
-                  <Button
-                    className="note-picture-add"
-                    type="text"
-                    aria-label="批量添加图片"
-                    disabled={readingImages || saving}
-                    onClick={() => fileInput.current?.click()}
-                  >
-                    <Plus size={24} />
-                    <span>{readingImages ? '上传中…' : '添加图片'}</span>
-                  </Button>
-                )}
-                {pendingImages.map((file, index) => (
-                  <div className="note-picture-upload" role="status" key={`pending-${index}`}>
-                    <Spin size="small" />
-                    <span>上传中…</span>
-                    <small title={file.name}>{file.name}</small>
-                  </div>
-                ))}
-                {failedImages.map((file, index) => (
-                  <div className="note-picture-upload" role="status" key={`failed-${index}`}>
-                    <span>上传失败</span>
-                    <small title={file.name}>{file.name}</small>
-                    <Button
-                      size="small"
-                      disabled={readingImages || saving}
-                      onClick={() => void addImages([file])}
-                    >
-                      重试
-                    </Button>
-                    <Button
-                      type="text"
-                      size="small"
-                      disabled={readingImages || saving}
-                      onClick={() =>
-                        setFailedImages((current) => current.filter((item) => item !== file))
-                      }
-                    >
-                      移除
-                    </Button>
-                  </div>
-                ))}
+                <Button
+                  className="note-picture-add"
+                  type="text"
+                  aria-label="批量添加图片"
+                  disabled={readingImages || saving || images.length >= 9}
+                  onClick={() => fileInput.current?.click()}
+                >
+                  <Plus size={24} />
+                  <span>{images.length >= 9 ? '已达上限' : '添加图片'}</span>
+                </Button>
                 {images.map((src, i) => (
                   <div
                     className={`note-picture-tile${draggedImage === src ? ' note-picture-dragging' : ''}${imageDropTarget === src && draggedImage !== src ? ' note-picture-drop-target' : ''}`}
@@ -659,6 +627,36 @@ export function NoteEditor({
                         setImages((current) => current.filter((_, index) => index !== i))
                       }
                     />
+                  </div>
+                ))}
+                {pendingImages.map((file, index) => (
+                  <div className="note-picture-upload" role="status" key={`pending-${index}`}>
+                    <Spin size="small" />
+                    <span>上传中…</span>
+                    <small title={file.name}>{file.name}</small>
+                  </div>
+                ))}
+                {failedImages.map((file, index) => (
+                  <div className="note-picture-upload" role="status" key={`failed-${index}`}>
+                    <span>上传失败</span>
+                    <small title={file.name}>{file.name}</small>
+                    <Button
+                      size="small"
+                      disabled={readingImages || saving}
+                      onClick={() => void addImages([file])}
+                    >
+                      重试
+                    </Button>
+                    <Button
+                      type="text"
+                      size="small"
+                      disabled={readingImages || saving}
+                      onClick={() =>
+                        setFailedImages((current) => current.filter((item) => item !== file))
+                      }
+                    >
+                      移除
+                    </Button>
                   </div>
                 ))}
               </div>

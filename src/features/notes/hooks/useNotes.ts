@@ -13,6 +13,23 @@ export function useNoteTagCatalog(enabled: boolean) {
   return useQuery({ ...catalogOptions, enabled });
 }
 
+export function useNoteEditorTags(enabled: boolean) {
+  return useQuery({
+    queryKey: ['notes', 'tags', 'editor'],
+    queryFn: ({ signal }) => api.getTags(signal),
+    enabled,
+    select: ({ tags, archiveRoots }) => {
+      const roots = new Set(archiveRoots.map((name) => name.normalize('NFC').toLowerCase()));
+      return tags
+        .map(({ name }) => name)
+        .filter((name) => {
+          const parts = name.normalize('NFC').toLowerCase().split('/');
+          return !parts.some((_, index) => roots.has(parts.slice(0, index + 1).join('/')));
+        });
+    },
+  });
+}
+
 function archivePathOptions(tagPath: string) {
   return {
     queryKey: ['notes', 'tags', 'archive-path', tagPath],

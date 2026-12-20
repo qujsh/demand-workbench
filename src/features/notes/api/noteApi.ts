@@ -1,4 +1,5 @@
 import { noteLocationSchema } from './amapSdk';
+import type { JSONContent } from '@tiptap/react';
 import { z } from 'zod';
 import dayjs from 'dayjs';
 import { buildApiUrl, requestJson, ApiError } from '../../../shared/api/httpClient';
@@ -257,6 +258,17 @@ export async function getNote(id: string, editing = false): Promise<NoteRecord> 
     draft: true,
   };
 }
+function toSaveDocument(node: JSONContent): JSONContent {
+  const result = { ...node };
+  if (node.type === 'orderedList' && node.attrs?.type === null) {
+    // Tiptap emits a default numbering style that the save API does not accept.
+    result.attrs = { ...node.attrs };
+    delete result.attrs.type;
+  }
+  if (node.content) result.content = node.content.map(toSaveDocument);
+  return result;
+}
+
 export function saveNote(record: NoteRecord) {
   const body = {
     clientRequestNo: record.id,
@@ -266,7 +278,7 @@ export function saveNote(record: NoteRecord) {
     record: {
       location: record.location ?? null,
       title: record.title || null,
-      document: record.document,
+      document: record.document && toSaveDocument(record.document),
       documentSchemaVersion: 1,
       occurredAt: dayjs(record.date).format('YYYY-MM-DDTHH:mm:ssZ'),
       occurredTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,

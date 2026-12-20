@@ -14,9 +14,10 @@ interface Props {
   record: NoteRecord;
   location?: Pick<NoteLocation, 'name' | 'address'> | null;
   images: string[];
+  detail?: boolean;
 }
 
-export function NoteMobilePreview({ record, images, location }: Props) {
+export function NoteMobilePreview({ record, images, location, detail }: Props) {
   const [mode, setMode] = useState<'note' | 'cover'>('note');
   const { user } = useAuth();
   return (
@@ -110,7 +111,7 @@ export function NoteMobilePreview({ record, images, location }: Props) {
         <div className="note-mobile-screen">
           {mode === 'note' ? (
             <>
-              <NotePreview record={record} images={images} location={location} />
+              <NotePreview record={record} images={images} location={location} detail={detail} />
               <p className="note-mobile-date">{dayjs(record.date).format('M月D日 HH:mm')}</p>
             </>
           ) : (

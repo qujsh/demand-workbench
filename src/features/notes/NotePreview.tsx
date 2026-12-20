@@ -6,14 +6,17 @@ import { useAuth } from '../auth/authContext';
 import { avatarInitials, avatarUrl } from '../auth';
 import { useNoteGalleryDrag } from './hooks/useNoteGalleryDrag';
 import type { NoteRecord } from './noteModels';
-import type { ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { archiveDisplayBody } from './noteArchiveDisplay';
+import { RichTextView } from './noteRichText';
+import { omitDuplicateFooterTags, recordDocument } from './noteRichTextModel';
 
 interface Props {
   record: NoteRecord;
   location?: Pick<NoteLocation, 'name' | 'address'> | null;
   images: string[];
   detail?: boolean;
+  dedupeFooterTags?: boolean;
   status?: ReactNode;
   onOpenReference?: (id: string) => void;
 }
@@ -22,114 +25,140 @@ export function NotePreview({
   location = record.location ?? undefined,
   images,
   detail = false,
+  dedupeFooterTags = false,
   status,
   onOpenReference,
 }: Props) {
   const { user } = useAuth();
   const { track, active, go, handlers } = useNoteGalleryDrag(images.length);
+  const [coverSize, setCoverSize] = useState<{ src: string; ratio: number }>();
+  const galleryStyle =
+    coverSize && coverSize.src === images[0]
+      ? ({ '--note-cover-ratio': coverSize.ratio } as CSSProperties)
+      : undefined;
+  const body = archiveDisplayBody(record, Boolean(status));
+  const document =
+    detail && record.document && body && body === record.body
+      ? recordDocument(body, record.document)
+      : undefined;
   return (
-    <article className={`note-publish-note${images.length ? ' note-publish-note-media' : ''}`}>
+    <article
+      className={`note-publish-note${images.length ? ' note-publish-note-media' : ''}`}
+      style={galleryStyle}
+    >
       {!!images.length && (
         <section className="note-publish-gallery" aria-label="预览图片">
-          <div
-            className="note-publish-track"
-            ref={track}
-            {...handlers}
-            tabIndex={0}
-            onKeyDown={(event) => {
-              if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-                event.preventDefault();
-                go(
-                  Math.max(
-                    0,
-                    Math.min(images.length - 1, active + (event.key === 'ArrowLeft' ? -1 : 1)),
-                  ),
-                );
-              }
-            }}
-          >
-            {images.map((src, index) => (
-              <img
-                key={`${src}-${index}`}
-                src={src}
-                alt={`笔记配图 ${index + 1}`}
-                draggable={false}
-              />
-            ))}
+          <div className="note-publish-gallery-stage">
+            <div
+              className="note-publish-track"
+              ref={track}
+              {...handlers}
+              tabIndex={0}
+              onKeyDown={(event) => {
+                if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                  event.preventDefault();
+                  go(
+                    Math.max(
+                      0,
+                      Math.min(images.length - 1, active + (event.key === 'ArrowLeft' ? -1 : 1)),
+                    ),
+                  );
+                }
+              }}
+            >
+              {images.map((src, index) => (
+                <img
+                  key={`${src}-${index}`}
+                  src={src}
+                  alt={`笔记配图 ${index + 1}`}
+                  draggable={false}
+                  onLoad={
+                    index === 0
+                      ? ({ currentTarget: { naturalWidth, naturalHeight } }) => {
+                          if (naturalWidth && naturalHeight)
+                            setCoverSize({ src, ratio: naturalWidth / naturalHeight });
+                        }
+                      : undefined
+                  }
+                />
+              ))}
+            </div>
+            {images.length > 1 && (
+              <>
+                <Button
+                  className="note-publish-previous"
+                  aria-label="上一张图片"
+                  disabled={active === 0}
+                  type="text"
+                  styles={{
+                    root: {
+                      color: 'white',
+                      background: 'transparent',
+                      width: 52,
+                      minWidth: 52,
+                      height: 52,
+                      borderRadius: 0,
+                      padding: 12,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    },
+                    icon: { display: 'flex', alignItems: 'center', justifyContent: 'center' },
+                  }}
+                  icon={
+                    <span className="note-publish-arrow-disc">
+                      <ChevronLeft size={18} strokeWidth={2} />
+                    </span>
+                  }
+                  onClick={() => go(active - 1)}
+                />
+                <Button
+                  className="note-publish-next"
+                  aria-label="下一张图片"
+                  disabled={active === images.length - 1}
+                  type="text"
+                  styles={{
+                    root: {
+                      color: 'white',
+                      background: 'transparent',
+                      width: 52,
+                      minWidth: 52,
+                      height: 52,
+                      borderRadius: 0,
+                      padding: 12,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    },
+                    icon: { display: 'flex', alignItems: 'center', justifyContent: 'center' },
+                  }}
+                  icon={
+                    <span className="note-publish-arrow-disc">
+                      <ChevronRight size={18} strokeWidth={2} />
+                    </span>
+                  }
+                  onClick={() => go(active + 1)}
+                />
+                <span className="note-publish-counter" aria-live="polite">
+                  {active + 1} / {images.length}
+                </span>
+              </>
+            )}
           </div>
           {images.length > 1 && (
-            <>
-              <Button
-                className="note-publish-previous"
-                aria-label="上一张图片"
-                disabled={active === 0}
-                type="text"
-                styles={{
-                  root: {
-                    color: 'white',
-                    background: 'transparent',
-                    width: 52,
-                    minWidth: 52,
-                    height: 52,
-                    borderRadius: 0,
-                    padding: 12,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  },
-                  icon: { display: 'flex', alignItems: 'center', justifyContent: 'center' },
-                }}
-                icon={
-                  <span className="note-publish-arrow-disc">
-                    <ChevronLeft size={18} strokeWidth={2} />
-                  </span>
-                }
-                onClick={() => go(active - 1)}
-              />
-              <Button
-                className="note-publish-next"
-                aria-label="下一张图片"
-                disabled={active === images.length - 1}
-                type="text"
-                styles={{
-                  root: {
-                    color: 'white',
-                    background: 'transparent',
-                    width: 52,
-                    minWidth: 52,
-                    height: 52,
-                    borderRadius: 0,
-                    padding: 12,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  },
-                  icon: { display: 'flex', alignItems: 'center', justifyContent: 'center' },
-                }}
-                icon={
-                  <span className="note-publish-arrow-disc">
-                    <ChevronRight size={18} strokeWidth={2} />
-                  </span>
-                }
-                onClick={() => go(active + 1)}
-              />
-              <span className="note-publish-counter" aria-live="polite">
-                {active + 1} / {images.length}
-              </span>
-              <div className="note-publish-dots" role="group" aria-label="选择图片">
-                {images.map((_, index) => (
-                  <button
-                    key={index}
-                    type="button"
-                    aria-label={`查看第 ${index + 1} 张图片`}
-                    aria-current={active === index ? 'true' : undefined}
-                    onClick={() => go(index)}
-                  >
-                    <span />
-                  </button>
-                ))}
-              </div>
-            </>
+            <div className="note-publish-dots" role="group" aria-label="选择图片">
+              {images.map((_, index) => (
+                <button
+                  key={index}
+                  type="button"
+                  aria-label={`查看第 ${index + 1} 张图片`}
+                  aria-current={active === index ? 'true' : undefined}
+                  onClick={() => go(index)}
+                >
+                  <span />
+                </button>
+              ))}
+            </div>
           )}
         </section>
       )}
@@ -152,7 +181,15 @@ export function NotePreview({
         </header>
         {record.title.trim() && <h1>{record.title}</h1>}
         <div className="note-publish-body">
-          {archiveDisplayBody(record, Boolean(status)) || '暂无正文'}
+          {document ? (
+            <RichTextView
+              document={
+                dedupeFooterTags ? omitDuplicateFooterTags(document, record.tags) : document
+              }
+            />
+          ) : (
+            body || '暂无正文'
+          )}
         </div>
         {!!record.references?.length && (
           <section className="note-publish-references">

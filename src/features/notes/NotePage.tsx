@@ -38,6 +38,7 @@ import {
   useArchiveTags,
   useNotes,
   useNoteTagCatalog,
+  useNoteEditorTags,
 } from './hooks/useNotes';
 import { useNoteEditingSession } from './hooks/useNoteEditingSession';
 import { NoteEditor } from './NoteEditor';
@@ -164,7 +165,8 @@ export default function NotePage() {
     selectView(record.draft ? '草稿' : '全部笔记', '');
     resetSearch();
   });
-  const catalog = useNoteTagCatalog(Boolean(editor) || (tagManager && !isArchive));
+  const catalog = useNoteTagCatalog(tagManager && !isArchive);
+  const editorTags = useNoteEditorTags(Boolean(editor));
   const tags = catalog.data?.tags.map((item) => item.name) ?? [];
   const archiveKeyword = useArchiveTagKeyword(archiveManagerSearch);
   const archiveManager = useArchiveTags(
@@ -880,7 +882,7 @@ export default function NotePage() {
           incomingReferences={incomingReferences}
           onOpenReference={openFloat}
           record={editor === 'new' ? undefined : editor}
-          tags={tags}
+          tags={editorTags.data ?? []}
           onClose={() => setEditor(null)}
           onSave={save}
         />
@@ -889,6 +891,7 @@ export default function NotePage() {
         <NotePublishPreview
           record={detail}
           detail
+          dedupeFooterTags={detail.tags.length > 0}
           navigation={detailNavigation}
           onClose={() => setDetail(null)}
           onOpenReference={openFloat}

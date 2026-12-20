@@ -28,18 +28,31 @@ const record: NoteRecord = {
 };
 const desktop = () => within(document.querySelector('.note-preview-desktop') as HTMLElement);
 const mobile = () => within(screen.getByRole('complementary', { name: '手机端预览' }));
-function show(images: string[], detail = false) {
+function show(
+  images: string[],
+  detail = false,
+  richDocument?: NoteRecord['document'],
+  tags: string[] = [],
+) {
   const onClose = vi.fn();
   render(
     <AuthContext.Provider
       value={{ user: { userNo: 'qa', nickname: '作者', status: 'active' }, logout: async () => {} }}
     >
       <NotePublishPreview
-        record={{ ...record, images }}
+        record={{ ...record, images, document: richDocument, tags }}
         onClose={onClose}
         detail={detail}
+        dedupeFooterTags={tags.length > 0}
         actions={<button>编辑</button>}
-        status={<span>审核状态</span>}
+        status={
+          <>
+            <span>审核状态</span>
+            {tags.map((tag) => (
+              <button key={tag}># {tag}</button>
+            ))}
+          </>
+        }
       />
     </AuthContext.Provider>,
   );
@@ -91,6 +104,81 @@ it('记录详情复用手机预览布局并保留编辑入口与状态', () => {
   fireEvent.click(mobile().getByText('封面预览'));
   expect(mobile().getByLabelText('C 端笔记卡片')).toBeTruthy();
   expect(desktop().getByText(record.body)).toBeTruthy();
+});
+
+it('记录详情和手机预览都保留嵌套编号与链接', () => {
+  const linkedParagraph = {
+    type: 'paragraph',
+    content: [
+      {
+        type: 'text',
+        text: '视频地址',
+        marks: [{ type: 'link', attrs: { href: 'https://example.com/video' } }],
+      },
+    ],
+  };
+  show([], true, {
+    type: 'doc',
+    content: [
+      {
+        type: 'orderedList',
+        attrs: { start: 1 },
+        content: [
+          {
+            type: 'listItem',
+            content: [
+              { type: 'paragraph', content: [{ type: 'text', text: '发布视频' }] },
+              {
+                type: 'orderedList',
+                attrs: { start: 3 },
+                content: [{ type: 'listItem', content: [linkedParagraph] }],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  for (const preview of [desktop(), mobile()]) {
+    const [outer, inner] = preview.getAllByRole('list');
+    expect(outer.contains(inner)).toBe(true);
+    expect(inner.getAttribute('start')).toBe('3');
+    const link = within(inner).getByRole('link', { name: '视频地址' });
+    expect(link.getAttribute('href')).toBe('https://example.com/video');
+  }
+});
+
+it.each([
+  { footer: '#AI #vlog', hide: true },
+  { footer: '#AI #未知', hide: false },
+  { footer: '最后聊聊 #AI', hide: false },
+])('仅在底部栏包含全部标签时省略纯标签尾段 $footer', ({ footer, hide }) => {
+  const paragraph = (text: string) => ({
+    type: 'paragraph',
+    content: [{ type: 'text', text }],
+  });
+  show(
+    [],
+    true,
+    {
+      type: 'doc',
+      content: [
+        paragraph('#AI'),
+        paragraph('今天聊聊 #AI 的应用'),
+        paragraph(footer),
+        { type: 'paragraph' },
+      ],
+    },
+    ['AI', 'vlog'],
+  );
+  const body = document.querySelector('.note-preview-desktop .note-publish-body')!;
+  const paragraphs = Array.from(body.querySelectorAll('p'), (node) => node.textContent);
+  expect(paragraphs.slice(0, 2)).toEqual(['#AI', '今天聊聊 #AI 的应用']);
+  expect(paragraphs.includes(footer)).toBe(!hide);
+  expect(desktop().getByRole('button', { name: '# AI' })).toBeTruthy();
+  expect(document.querySelector('.note-mobile-phone .note-publish-body')?.textContent).toContain(
+    footer,
+  );
 });
 
 it('整条笔记箭头独立命名，边界隐藏且加载期间不能继续切换', () => {
