@@ -431,10 +431,28 @@ export async function uploadNoteImage(file: File) {
   const uploaded = z
     .object({ key: z.literal(ticket.key) })
     .safeParse(await response.json().catch(() => null));
-  if (!response.ok || !uploaded.success)
+  // Qiniu 579 means the upload callback failed. Confirm the original object before re-uploading.
+  if (response.status !== 579 && (!response.ok || !uploaded.success))
     throw new ApiError('图片上传失败，请重试', response.status, 'SHARE_UPLOAD_FAILED');
-  const media = await post(`media/complete?${query({ mediaNo: ticket.mediaNo })}`, imageSchema, {});
-  return { ...media, src: buildApiUrl(media.contentUrl) };
+  const completionPath = `media/complete?${query({ mediaNo: ticket.mediaNo })}`;
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const media = await post(completionPath, imageSchema, {});
+      return { ...media, src: buildApiUrl(media.contentUrl) };
+    } catch (error) {
+      if (
+        attempt >= 2 ||
+        !(error instanceof ApiError) ||
+        error.status !== 503 ||
+        (error.code !== 'S048105012' && error.code !== 'S048105013')
+      ) {
+        throw error;
+      }
+      // Give other in-flight inspections time to finish before retrying this media number.
+      const delay = 500 * 2 ** attempt + Math.floor(Math.random() * 250);
+      await new Promise<void>((resolve) => setTimeout(resolve, delay));
+    }
+  }
 }
 
 export const floatingSchema = z.object({

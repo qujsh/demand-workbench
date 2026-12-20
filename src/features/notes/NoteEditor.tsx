@@ -313,22 +313,19 @@ export function NoteEditor({
     setFailedImages((current) => current.filter((file) => !selected.includes(file)));
     setReadingImages(true);
     try {
-      const results = await Promise.allSettled(selected.map((file) => uploadNoteImage(file)));
-      const added = results.flatMap((result) => {
-        if (result.status !== 'fulfilled') return [];
-        imageNumbers.current.set(result.value.src, result.value.mediaNo);
-        return [result.value.src];
-      });
-      setFailedImages((current) => [
-        ...current,
-        ...selected.filter((_, index) => results[index].status === 'rejected'),
-      ]);
-      const failed = results.find((result) => result.status === 'rejected');
-      if (failed?.status === 'rejected')
-        void message.error(
-          failed.reason instanceof Error ? failed.reason.message : '部分图片上传失败，请重试',
-        );
-      setImages((current) => [...current, ...added].slice(0, 9));
+      let failureMessage: string | undefined;
+      for (const file of selected) {
+        try {
+          const image = await uploadNoteImage(file);
+          imageNumbers.current.set(image.src, image.mediaNo);
+          setImages((current) => [...current, image.src]);
+        } catch (error) {
+          failureMessage ??= error instanceof Error ? error.message : '部分图片上传失败，请重试';
+          setFailedImages((current) => [...current, file]);
+        }
+        setPendingImages((current) => current.slice(1));
+      }
+      if (failureMessage) void message.error(failureMessage);
     } finally {
       uploadingImages.current = false;
       setPendingImages([]);
