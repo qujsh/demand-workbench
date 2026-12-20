@@ -1,6 +1,10 @@
 import { NoteLocationPicker } from './NoteLocationPicker';
 import type { NoteLocation } from './api/amapSdk';
-import { publicNotePlaceName, withInferredNotePlaceName } from './noteLocationDisplay';
+import {
+  publicNoteLocationLabel,
+  publicNotePlaceName,
+  withInferredNotePlaceName,
+} from './noteLocationDisplay';
 import { useNoteEditorLayout } from './hooks/useNoteEditorLayout';
 import { useRef, useState, useEffect } from 'react';
 import { App, Alert, Button, DatePicker, Image, Input, Modal, Switch, Spin } from 'antd';
@@ -64,8 +68,7 @@ export function NoteEditor({
     if (!saved) return null;
     const resolved = withInferredNotePlaceName(saved);
     const canDefaultToName = !saved.showDistrict && record.visibility !== 'public';
-    const showPlaceName =
-      resolved !== saved && canDefaultToName ? true : (saved.showPlaceName ?? canDefaultToName);
+    const showPlaceName = saved.showPlaceName ?? canDefaultToName;
     return {
       ...resolved,
       showDistrict: undefined,
@@ -73,15 +76,9 @@ export function NoteEditor({
     };
   });
   const [locationOpen, setLocationOpen] = useState(false);
-  const publicCity = location?.city.trim() ?? '';
   const publicPlace = publicNotePlaceName(location);
   const showPlaceName = !!(location?.showPlaceName && publicPlace);
-  const publicLabel =
-    showPlaceName && publicPlace !== publicCity
-      ? `${publicCity} · ${publicPlace}`
-      : /^[\p{Script=Han}]{1,20}$/u.test(publicCity)
-        ? publicCity
-        : '';
+  const publicLabel = publicNoteLocationLabel(location);
   const [saving, setSaving] = useState(false);
   const creatingId = useRef(crypto.randomUUID());
   const imageNumbers = useRef(

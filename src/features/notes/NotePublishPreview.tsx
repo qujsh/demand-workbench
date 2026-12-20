@@ -16,7 +16,7 @@ interface Props {
     move: (direction: 'previous' | 'next') => Promise<void>;
   };
   record: NoteRecord;
-  location?: Pick<NoteLocation, 'name' | 'address'> | null;
+  location?: NoteLocation | null;
   onClose: () => void;
   detail?: boolean;
   dedupeFooterTags?: boolean;

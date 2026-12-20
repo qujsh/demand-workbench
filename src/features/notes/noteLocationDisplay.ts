@@ -20,6 +20,34 @@ export function publicNotePlaceName(location: NoteLocation | null): string {
   );
 }
 
+export function publicNoteLocationLabel(location: NoteLocation | null): string {
+  const city = location?.city.trim() ?? '';
+  if (!location || !locality.test(city)) return '';
+  const cityLabel = city.replace(/^(.+)市$/u, '$1');
+  const place = location.showPlaceName ? publicNotePlaceName(location) : '';
+  if (place) return place === city || place === cityLabel ? cityLabel : `${cityLabel} · ${place}`;
+  if (!location.showDistrict && !location.showPlaceName) return cityLabel;
+
+  const districtPattern = /^([\p{Script=Han}]{1,12}?(?:自治区|自治县|新区|区|县|旗|市))/u;
+  const address = location.address.trim();
+  const offset = address.indexOf(city);
+  let district = location.district?.trim();
+  if (!district && offset >= 0) {
+    const rest = address.slice(offset + city.length).trimStart();
+    const districtAddress = city.endsWith('市') ? rest : rest.replace(/^市/u, '').trimStart();
+    district = districtAddress.match(districtPattern)?.[1];
+  }
+  if (
+    !district ||
+    district === city ||
+    district.match(districtPattern)?.[1] !== district ||
+    /小区|社区|园区|校区|街区|片区|市区|街道|号/u.test(district)
+  ) {
+    return cityLabel;
+  }
+  return `${district} · ${cityLabel}`;
+}
+
 /** 识别高德格式化地址里紧跟在门牌号后的地点名称。 */
 export function inferNotePlaceName(address: string): string | undefined {
   const tail = address
